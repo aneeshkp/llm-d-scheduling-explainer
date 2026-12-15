@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picking a router setup: scheduling, profiles and flow control</title>
+<meta name="description" content="A plain guide to the four parts of the llm-d Router you configure: the request handler, flow control, the profile handler and scheduling profiles. Pick your workload and goals and get a recommended combination with a sample EndpointPickerConfig and the reasons.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aneeshkp.github.io/llm-d-scheduling-explainer/">
+<meta property="og:title" content="Picking a router setup: scheduling, profiles and flow control">
+<meta property="og:description" content="The llm-d Router's request handler, flow control, profile handler and scheduling profiles in plain words, with a picker that turns your workload into a ready config.">
+<meta property="og:image" content="https://aneeshkp.github.io/llm-d-scheduling-explainer/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Four pieces of the llm-d Endpoint Picker in order: request handler, flow control, profile handler, scheduling profile">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Picking a router setup: scheduling, profiles and flow control">
+<meta name="twitter:description" content="Pick your workload and goals, get the llm-d Router combination, a sample config and why.">
+<meta name="twitter:image" content="https://aneeshkp.github.io/llm-d-scheduling-explainer/og-image.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--soft:light-dark(#3d5a66,#9fc3d0);--card:light-dark(#ffffff,#0b3242);--line:light-dark(#b5d6e1,#1d4a5c);--pink:#ff2e7e;--deep:#06222e;--ice:#dff1f7;--code:light-dark(#06222e,#031820)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(38px,6vw,64px);letter-spacing:-.02em}
+h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:14px}
+h3{font-size:20px;font-weight:500;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:18px;align-items:center;padding:12px max(5vw,16px);overflow-x:auto}
+nav b{font-family:"Space Grotesk";font-size:18px;white-space:nowrap}
+nav a{text-decoration:none;color:var(--soft);white-space:nowrap;font-size:15px}
+nav a:hover{color:var(--pink)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:center}
+.lede{font-size:clamp(17px,1.6vw,20px);color:var(--soft);margin-top:18px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;text-decoration:none;font-weight:600;border:2px solid var(--ink)}
+.btn.p{background:var(--pink);border-color:var(--pink);color:#fff}
+.btn:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#pipe{width:100%;height:auto;display:block}
+#pipe .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+#pipe .hot{fill:var(--pink);stroke:none}
+#pipe .ink{fill:var(--ink)}
+#pipe text{font:500 13px Inter,sans-serif;fill:var(--ink)}
+#pipe .sm{font-size:11px;fill:var(--soft)}
+#pipe .w{fill:#fff}
+#pipe path{fill:none;stroke:var(--soft);stroke-width:1.6}
+#pipe .dash{stroke-dasharray:5 5}
+.figs{background:var(--deep);color:var(--ice)}
+.figs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.fig b{display:block;font:700 clamp(34px,5vw,58px)/1 "Space Grotesk",sans-serif}
+.fig b em{font-style:normal;color:var(--pink)}
+.fig span{color:#9fc3d0;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card p{color:var(--soft);margin:0;font-size:15.5px}
+.lab{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:28px;margin-top:20px;align-items:start}
+#sim{width:100%;height:300px;display:block;background:var(--bg);border:1px solid var(--line);border-radius:14px}
+.ctl label{display:flex;justify-content:space-between;font-weight:600;font-size:15px}
+.ctl output{font-family:"Space Grotesk";color:var(--pink)}
+.sl[hidden]{display:none}
+.presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.presets button{min-height:64px;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);text-align:left;font:600 15px Inter;cursor:pointer}
+.presets button small{display:block;font-weight:400;color:var(--soft);font-size:13px;margin-top:2px}
+.presets button[aria-checked=true]{border-color:var(--pink);background:var(--pink);color:#fff}
+.presets button[aria-checked=true] small{color:#ffe0ec}
+.why{margin-top:14px;font-size:16px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.tiles div{background:var(--bg);border-radius:12px;padding:12px 14px}
+.tiles b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif}
+.tiles span{font-size:13.5px;color:var(--soft)}
+.ctl pre{font-size:12.5px}
+.gpath{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-top:10px}
+.gpath div{flex:1 1 150px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14.5px}
+.gpath div b{display:block;font-family:"Space Grotesk";font-weight:500;font-size:16px;margin-bottom:2px}
+.gpath div span{color:var(--soft)}
+@media(max-width:860px){.presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+input[type=range]{width:100%;height:44px;accent-color:var(--pink)}
+.note{font-size:13.5px;color:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin-top:10px;color:var(--soft)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.states{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.st{padding:10px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:15px}
+.st.end{background:var(--pink);border-color:var(--pink);color:#fff}
+.arr{color:var(--soft)}
+.side{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.side .st{font-weight:500;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:20px}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px}
+.codehead span{font-weight:600}
+button.copy{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Inter;cursor:pointer}
+pre{background:var(--code);color:#dff1f7;border-radius:12px;padding:16px;margin:0;overflow-x:auto;font:13.5px/1.55 "JetBrains Mono",ui-monospace,monospace}
+code{overflow-wrap:anywhere}
+.chain{display:flex;flex-direction:column;gap:6px;margin:14px 0}
+.chain div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px}
+.chain div:last-child{background:var(--pink);color:#fff;border-color:var(--pink)}
+.chain small{display:block;color:var(--soft);font-size:13px}
+.chain div:last-child small{color:#ffe0ec}
+.diff{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px}
+.diff th,.diff td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.diff th{font-family:"Space Grotesk";font-weight:500}
+footer{background:var(--deep);color:var(--ice)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+footer a{color:var(--ice)}
+@media(max-width:860px){.hero,.lab,.two{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:minmax(0,1fr)}.figs .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){#pipe .dot{display:none}}
+
+.qref{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px;margin-top:20px;align-items:start}
+#full{max-height:780px;overflow:auto}
+.gates td:first-child{white-space:nowrap}
+.gates td:nth-child(2){color:var(--soft)}
+@media(max-width:860px){.qref{grid-template-columns:minmax(0,1fr)}}
+.sbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:18px}
+button.btn{background:transparent;color:var(--ink);font:600 16px Inter,sans-serif;cursor:pointer}
+button.btn.p{background:var(--pink);color:#fff}
+.tg{display:inline-flex;gap:8px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
+.tg input{width:20px;height:20px;accent-color:var(--pink)}
+.stage{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.scroll{overflow-x:auto}
+#scene{display:block;width:100%;min-width:780px;height:auto}
+#scene .pan{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+#scene .lane{fill:var(--card);stroke:var(--line)}
+#scene .t{font:500 13px Inter,sans-serif;fill:var(--ink)}
+#scene .ts{font:400 11.5px Inter,sans-serif;fill:var(--soft)}
+#scene .th{font:600 14px Inter,sans-serif;fill:var(--ink)}
+#scene .big{font:700 30px 'Space Grotesk',sans-serif;fill:var(--ink)}
+#scene .qd{fill:var(--line);transition:fill .3s}
+#scene .qd.on{fill:var(--pink)}
+#scene .qd.rt{fill:#f5a623}
+#scene .gate{fill:var(--ink);transition:opacity .3s}
+#scene .gate.open{fill:var(--pink)}
+#scene .id{fill:#7fb6c8;transition:opacity .2s}
+#scene .bd{fill:var(--pink);transition:opacity .2s}
+#scene .sat{fill:var(--soft)}
+#scene .sat.hot{fill:var(--pink)}
+#scene .sl0{fill:var(--line)}
+#scene .sl0.si{fill:#7fb6c8}
+#scene .sl0.sb{fill:var(--pink)}
+#scene .pill{fill:var(--line)}
+#scene .pill.in_progress,#scene .pill.finalizing{fill:#7fb6c8}
+#scene .pill.completed{fill:var(--pink)}
+#scene .pill.expired{fill:#f5a623}
+#scene .pillt{font:600 13px Inter,sans-serif;fill:#06222e}
+#scene .pill.completed+.pillt{fill:#fff}
+#scene .xx{stroke:var(--pink);stroke-width:4;fill:none;transition:opacity .3s}
+#scene .arr2{stroke:var(--soft);stroke-width:1.5;fill:none;stroke-dasharray:3 4}
+#scene .toast{font:600 13px Inter,sans-serif;fill:var(--ink)}
+#scene .pk{fill:var(--pink)}#scene .rk{fill:#f5a623}#scene .ek{fill:var(--ink)}#scene .ck{fill:#7fb6c8}
+.phases{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.phases button{min-height:40px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+.phases button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.narr{margin-top:12px;min-height:150px}
+.narr p{margin-top:6px;max-width:78ch}
+
+.odh{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;margin-top:16px;align-items:start}
+.odhmap{display:flex;flex-direction:column;gap:0}
+.odhmap button{position:relative;text-align:left;min-height:56px;padding:10px 14px;margin-bottom:18px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+.odhmap button:not(:nth-last-child(-n+2))::after{content:"";position:absolute;left:24px;bottom:-20px;width:2px;height:18px;background:var(--soft)}
+.odhmap button:nth-last-child(2){margin-bottom:28px}
+.odhmap button small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+.odhmap .on-you{border-style:dashed}
+.odhmap .on-run{border-color:var(--pink)}
+.odhmap .on-dep{background:var(--bg)}
+.odhmap button[aria-selected=true]{background:var(--pink);border-color:var(--pink);color:#fff}
+.odhmap button[aria-selected=true] small{color:#ffe0ec}
+.odhd{position:sticky;top:70px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-height:320px}
+.odhd h3{margin-top:6px}.odhd h4{margin-top:12px;font-size:14px;color:var(--soft)}
+.odhd ul{margin:4px 0 0 18px;padding:0}.odhd pre{margin-top:10px}
+.otag{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--bg);color:var(--soft)}
+@media(max-width:860px){.odh{grid-template-columns:minmax(0,1fr)}.odhd{position:static}}
+.seg{display:inline-flex;border:2px solid var(--ink);border-radius:12px;overflow:hidden}
+.seg button{min-height:44px;padding:0 16px;border:0;background:transparent;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--bg)}
+
+:root{--c1:#7fb6c8;--c2:#f5a623;--c3:#b78cff;--c4:#ff2e7e}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--bg);color:var(--soft);margin-right:6px;white-space:nowrap}
+.tag.s{background:#7fb6c8;color:#06222e}.tag.b{background:#f5a623;color:#06222e}.tag.a{background:var(--pink);color:#fff}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+pre .cm{color:#8fb3c0}
+.k1{--k:var(--c1)}.k2{--k:var(--c2)}.k3{--k:var(--c3)}.k4{--k:var(--c4)}
+.dotk{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--k);margin-right:8px;vertical-align:-1px}
+/* hero diagram */
+#flowsvg{width:100%;height:auto;display:block}
+#flowsvg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+#flowsvg text{font:500 14px Inter,sans-serif;fill:var(--ink)}
+#flowsvg .sm{font-size:12px;fill:var(--soft)}
+#flowsvg .dk{fill:#06222e}
+#flowsvg path{fill:none;stroke:var(--soft);stroke-width:1.6}
+/* four pieces */
+.pieces{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:22px}
+.piece{background:var(--card);border:1px solid var(--line);border-top:6px solid var(--k);border-radius:14px;padding:18px}
+.piece .q{font:500 18px/1.3 'Space Grotesk',Inter,sans-serif;margin:6px 0 10px}
+.piece ul{margin:0;padding-left:18px;color:var(--soft);font-size:15px}
+.piece li{margin-bottom:4px}
+.piece .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--k);color:#06222e;font-weight:700;margin-right:8px}
+.piece.k4 .n{color:#fff}
+.piece h3{display:flex;align-items:center;margin:0}
+.piece .def{margin-top:10px;font-size:13.5px;color:var(--soft);border-top:1px solid var(--line);padding-top:8px}
+@media(max-width:1100px){.pieces{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.pieces{grid-template-columns:minmax(0,1fr)}}
+/* request order */
+.order{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.order button{width:100%;height:100%;min-height:76px;text-align:left;padding:10px 12px;border-radius:12px;border:2px solid var(--line);border-left:6px solid var(--k);background:var(--card);color:var(--ink);font:600 15px/1.3 Inter,sans-serif;cursor:pointer}
+.order button small{display:block;font-weight:400;font-size:13px;color:var(--soft);margin-top:3px}
+.order button .i{color:var(--soft);font-weight:500;margin-right:4px}
+.order button[aria-selected=true]{border-color:var(--k);background:var(--bg);box-shadow:0 0 0 2px var(--k) inset}
+.odet{margin-top:14px;min-height:120px}
+.odet h3{margin-bottom:8px}
+.odet p{color:var(--soft)}
+.odet p b,.odet li b{color:var(--ink)}
+.odet ul{margin:6px 0 0 18px;padding:0;color:var(--soft)}
+@media(max-width:1100px){.order{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.order{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* picker */
+.pk{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:26px;margin-top:20px;align-items:start}
+.presets{grid-template-columns:repeat(4,minmax(0,1fr))}
+.qs{display:flex;flex-direction:column;gap:14px}
+.qq{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.qq[aria-disabled=true]{opacity:.5}
+.qq .ql{font-weight:600;font-size:15.5px;display:block}
+.qq .qh{display:block;font-size:13.5px;color:var(--soft);margin-top:2px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.opts button{min-height:44px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:500 14.5px Inter,sans-serif;cursor:pointer;text-align:left}
+.opts button[aria-checked=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opts button:disabled{cursor:not-allowed}
+.res{position:sticky;top:66px;display:flex;flex-direction:column;gap:14px}
+.res h3{margin:0}
+.rhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:baseline}
+.rhead small{color:var(--soft)}
+.rows{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:12px;background:var(--bg);border-left:6px solid var(--k);border-radius:10px;padding:10px 14px}
+.row b{font-size:14.5px}
+.row div{font-size:14.5px}
+.row code{font-size:13.5px}
+.row .off{color:var(--soft)}
+.res ul{margin:4px 0 0 18px;padding:0;font-size:15px}
+.res li{margin-bottom:4px}
+.res .warn li::marker{color:var(--pink)}
+.res pre{max-height:520px;overflow:auto;font-size:12.8px}
+.res h4{margin:6px 0 0;font:600 15px Inter,sans-serif}
+.guide{font-size:14.5px;color:var(--soft)}
+@media(max-width:960px){.pk{grid-template-columns:minmax(0,1fr)}.res{position:static}.presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr);gap:2px}}
+/* tables */
+.tbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px}
+.tbl th,.tbl td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl th{font-family:'Space Grotesk';font-weight:500;color:var(--soft)}
+.tbl td:first-child{white-space:nowrap}
+.tbl td:first-child code{font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tabs button{min-height:44px;padding:6px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:600 14.5px Inter,sans-serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--pink);border-color:var(--pink);color:#fff}
+@media(max-width:600px){.tbl td:first-child{white-space:normal}}
+/* flow control tiers */
+.tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.tiers div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.tiers b{display:block;font-family:'Space Grotesk';font-weight:500;font-size:17px}
+.tiers span{display:block;color:var(--soft);font-size:14.5px;margin-top:4px}
+.tiers i{font-style:normal;font-size:12.5px;color:var(--c2);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+@media(max-width:860px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.tiers{grid-template-columns:minmax(0,1fr)}}
+.mist{counter-reset:m;list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mist li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px 14px 54px;position:relative;font-size:15px;color:var(--soft)}
+.mist li b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px}
+.mist li::before{counter-increment:m;content:counter(m);position:absolute;left:14px;top:14px;width:28px;height:28px;border-radius:50%;background:var(--pink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+@media(max-width:760px){.mist{grid-template-columns:minmax(0,1fr)}}
+.callout{margin-top:18px;border-left:6px solid var(--pink);background:var(--card);border-radius:10px;padding:14px 18px}
+.callout p{margin:0}
+.seeal{font-size:15px;color:var(--soft);margin-top:14px}
+/* series footer */
+footer .series{flex:1 1 100%;padding-bottom:26px;margin-bottom:8px;border-bottom:1px solid #1d4a5c}
+footer .series-k{margin:0 0 12px;color:#9fc3d0;font-size:14px;letter-spacing:.02em}
+footer .series-k b{color:var(--ice);font-family:'Space Grotesk',Inter,sans-serif;font-size:17px;letter-spacing:0}
+footer .series ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+footer .series a{display:flex;gap:12px;align-items:flex-start;height:100%;box-sizing:border-box;padding:14px 16px;border:1px solid #1d4a5c;border-radius:12px;background:#0b3242;color:var(--ice);text-decoration:none;transition:border-color .15s}
+footer .series a:hover,footer .series a:focus-visible{border-color:#9fc3d0}
+footer .series a[aria-current=page]{border:2px solid var(--pink);padding:13px 15px}
+footer .series .sn{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid #9fc3d0;font:600 14px Inter,sans-serif}
+footer .series a[aria-current=page] .sn{background:var(--pink);border-color:var(--pink);color:#fff}
+footer .series .st2{display:flex;flex-direction:column;gap:2px;min-width:0}
+footer .series .st2 b{font-size:16px}
+footer .series .st2 small{color:#9fc3d0;font-size:14px;line-height:1.45}
+footer .series .here{display:inline-block;align-self:flex-start;margin-top:6px;padding:1px 9px;border-radius:999px;background:var(--pink);color:#fff;font:600 12px Inter,sans-serif}
+@media(max-width:1100px){footer .series ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){footer .series ol{grid-template-columns:minmax(0,1fr)}}
+
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+<b>Router setup</b>
+<a href="#pieces">The four pieces</a>
+<a href="#order">Request order</a>
+<a href="#picker">Combination picker</a>
+<a href="#profiles">Profiles</a>
+<a href="#scheduler">Scheduler cheat sheet</a>
+<a href="#flow">Flow control</a>
+<a href="#handler">Request handler</a>
+<a href="#mistakes">Common mistakes</a>
+<button class="copy" id="theme" type="button" aria-label="Switch between dark and light">Light</button>
+</div></nav>
+
+<header class="band"><div class="wrap hero">
+<div>
+<h1>Picking a router setup</h1>
+<p class="lede">The llm-d Router's Endpoint Picker has four parts you configure: the <b>request handler</b>, <b>flow control</b>, the <b>profile handler</b> and the <b>scheduling profiles</b>. Each one answers a single question about a request. Once you know which question each answers, choosing a combination takes a minute.</p>
+<p class="lede" style="margin-top:6px">This page goes one level deeper than the <a href="https://aneeshkp.github.io/llm-d-router-explainer/">llm-d Router page</a>: what each part does, the order they run in, and a picker that turns your workload into a config.</p>
+<div class="btns"><a class="btn p" href="#picker">Pick a combination</a><a class="btn" href="#pieces">The four pieces</a><a class="btn" href="https://github.com/llm-d/llm-d-router">llm-d-router</a></div>
+</div>
+<svg id="flowsvg" viewBox="0 0 680 360" role="img" aria-label="A request goes through the request handler, flow control, the profile handler and one or more scheduling profiles, then to the chosen pod">
+<rect class="box" x="8" y="20" width="120" height="58" rx="10"/><text x="68" y="45" text-anchor="middle">Request</text><text class="sm" x="68" y="64" text-anchor="middle">chat, batch, agent</text>
+<path d="M128 49 H168"/><path d="M160 43 L168 49 L160 55"/>
+<rect x="168" y="12" width="236" height="74" rx="12" style="fill:var(--c1)"/><text class="dk" x="184" y="40" style="font-weight:600">1 Request handler</text><text class="dk" x="184" y="62" style="font-size:12.5px">What is it? Let it in?</text>
+<path d="M286 86 V116"/><path d="M280 108 L286 116 L292 108"/>
+<rect x="168" y="116" width="236" height="74" rx="12" style="fill:var(--c2)"/><text class="dk" x="184" y="144" style="font-weight:600">2 Flow control</text><text class="dk" x="184" y="166" style="font-size:12.5px">Wait or go? Who goes first?</text>
+<path d="M286 190 V220"/><path d="M280 212 L286 220 L292 212"/>
+<rect x="168" y="220" width="236" height="64" rx="12" style="fill:var(--c3)"/><text class="dk" x="184" y="246" style="font-weight:600">3 Profile handler</text><text class="dk" x="184" y="267" style="font-size:12.5px">Which profiles run?</text>
+<path d="M404 252 H440"/><path d="M432 246 L440 252 L432 258"/>
+<rect x="440" y="196" width="232" height="56" rx="12" style="fill:var(--c4)"/><text x="456" y="220" style="fill:#fff;font-weight:600">4 Profile: prefill</text><text x="456" y="239" style="fill:#ffe0ec;font-size:12px">filters, scorers, picker</text>
+<rect x="440" y="264" width="232" height="56" rx="12" style="fill:var(--c4)"/><text x="456" y="288" style="fill:#fff;font-weight:600">4 Profile: decode</text><text x="456" y="307" style="fill:#ffe0ec;font-size:12px">filters, scorers, picker</text>
+<rect class="box" x="460" y="20" width="200" height="58" rx="10"/><text x="560" y="45" text-anchor="middle">Chosen pod</text><text class="sm" x="560" y="64" text-anchor="middle">one per profile that ran</text>
+<path d="M556 196 V82"/><path d="M550 90 L556 82 L562 90"/>
+<text class="sm" x="168" y="320">A plain setup has one profile called default.</text>
+<text class="sm" x="168" y="338">Prefill/decode split runs two, as drawn here.</text>
+</svg>
+</div></header>
+
+<section class="band" id="pieces"><div class="wrap">
+<h2>The four pieces in one minute</h2>
+<p>Every piece lives in one file, the <code>EndpointPickerConfig</code>. Each answers one question. If you only remember the questions, you can place any plugin you meet.</p>
+<div class="pieces">
+<div class="piece k1"><h3><span class="n">1</span>Request handler</h3><p class="q">What is this request, and should it be let in at all?</p>
+<ul><li><b>Parsers</b> read the body: OpenAI, Anthropic, vLLM, or passthrough for anything else.</li><li><b>Data producers</b> work out shared facts: prompt tokens, prefix cache hits, in-flight load, predicted latency.</li><li><b>Screeners</b> drop pods for this one request.</li><li><b>Admitters</b> can turn away low-priority requests.</li></ul>
+<p class="def">Config: <code>requestHandler.parsers</code>, plus plugins in <code>plugins</code>. Producers are added for you when a plugin needs one.</p></div>
+<div class="piece k2"><h3><span class="n">2</span>Flow control</h3><p class="q">Should it wait in a queue, and whose request goes first?</p>
+<ul><li><b>Priority bands</b>: higher priority always goes first.</li><li><b>Fairness</b>: which tenant or flow goes next inside a band.</li><li><b>Ordering</b>: which of that flow's requests goes next.</li><li><b>Saturation detector</b>: holds the queue while the pods are full.</li></ul>
+<p class="def">Off by default. Turn on with <code>featureGates: [flowControl]</code>. Settings in <code>flowControl</code>.</p></div>
+<div class="piece k3"><h3><span class="n">3</span>Profile handler</h3><p class="q">Which scheduling profiles run for this request?</p>
+<ul><li><b>Single</b>: run the one profile.</li><li><b>Disaggregated</b>: always run decode, and run prefill (or encode) when a decider says so.</li><li><b>Header</b>: run the profile a header names.</li></ul>
+<p class="def">One handler per config. Added for you when you have one profile.</p></div>
+<div class="piece k4"><h3><span class="n">4</span>Scheduling profile</h3><p class="q">Which pod gets it?</p>
+<ul><li><b>Filters</b> remove pods that should not get it.</li><li><b>Scorers</b> give each pod 0 to 1; the weighted sum ranks them.</li><li><b>Picker</b> takes the top pod, or samples by score.</li></ul>
+<p class="def">Config: <code>schedulingProfiles</code>. Weight defaults to 1. A <code>max-score-picker</code> is added if you leave the picker out.</p></div>
+</div>
+<div class="callout"><p><b>The quick rule:</b> the scheduling profile is where you tune <i>where</i> a request goes. Flow control is where you tune <i>when</i> it goes and <i>who goes first</i>. The profile handler only matters when you split prefill and decode. The request handler mostly runs itself, unless your payload is not an API the router can read.</p></div>
+</div></section>
+
+<section class="band" id="order" style="background:var(--card)"><div class="wrap">
+<h2>The real order a request takes</h2>
+<p>Read from the router's code (<code>requestcontrol/director.go</code> in v1.1.0). Flow control runs <b>before</b> any pod is looked at, so a queued request has not been scheduled yet. Tap a step.</p>
+<ol class="order" id="ord" role="tablist" aria-label="Request steps"></ol>
+<div class="odet panel" id="orddet" role="tabpanel" aria-live="polite"></div>
+</div></section>
+
+<section class="band" id="picker"><div class="wrap">
+<h2>Combination picker</h2>
+<p>Start from a preset or answer the questions. The right side shows what each of the four pieces should be, a config you can copy, why, and what to watch for. The plugin settings come from the llm-d guides; numbers that depend on your hardware are marked.</p>
+<div class="presets" id="presets" role="radiogroup" aria-label="Presets"></div>
+<div class="pk">
+<div class="qs" id="qs"></div>
+<div class="res" id="res" aria-live="polite"></div>
+</div>
+</div></section>
+
+<section class="band" id="profiles" style="background:var(--card)"><div class="wrap">
+<h2>Profiles and profile handlers</h2>
+<p>A <b>scheduling profile</b> is one named pipeline: filters, then scorers, then a picker. It ends with one pod. A <b>profile handler</b> decides which profiles run for a request and which result is the one the request is sent to.</p>
+<div class="two">
+<div class="panel">
+<h3><span class="dotk k3"></span>The three profile handlers</h3>
+<table class="tbl stack"><thead><tr><th>Handler</th><th>What it does</th><th>Use it when</th></tr></thead><tbody>
+<tr><td data-l="Handler"><code>single-profile-handler</code><br><span class="tag s">Stable</span></td><td data-l="Does">Runs the one profile.</td><td data-l="Use when">You have one profile. It is added for you.</td></tr>
+<tr><td data-l="Handler"><code>disagg-profile-handler</code><br><span class="tag b">Beta</span></td><td data-l="Does">Always runs <code>decode</code>, which is the pod the request goes to. Runs <code>prefill</code> or <code>encode</code> only if that stage's decider says yes, and tells the routing sidecar which prefill pod to use.</td><td data-l="Use when">Prefill and decode run on separate pods.</td></tr>
+<tr><td data-l="Handler"><code>header-profile-handler</code><br><span class="tag a">Alpha</span></td><td data-l="Does">Runs only the profile named in the <code>x-llm-d-epp-profile</code> header. An unknown name gets a 429.</td><td data-l="Use when">A coordinator in front of the router already knows which stage it wants.</td></tr>
+</tbody></table>
+</div>
+<div class="panel">
+<h3><span class="dotk k3"></span>Deciders for prefill/decode</h3>
+<table class="tbl stack"><thead><tr><th>Decider</th><th>Splits when</th></tr></thead><tbody>
+<tr><td data-l="Decider"><code>always-disagg-pd-decider</code></td><td data-l="Splits when">Every request. Simple and predictable.</td></tr>
+<tr><td data-l="Decider"><code>prefix-based-pd-decider</code></td><td data-l="Splits when">The part of the prompt not already cached on the chosen decode pod is at least <code>nonCachedTokens</code>. <b>Its default is 0, which means it never splits</b>, so always set it (the README example uses 512).</td></tr>
+<tr><td data-l="Decider"><code>always-disagg-multimodal-decider</code></td><td data-l="Splits when">The chat has an image, video or audio part. Used for the encode stage.</td></tr>
+</tbody></table>
+</div>
+</div>
+<h3 style="margin-top:26px">What the router adds without asking</h3>
+<table class="tbl stack"><thead><tr><th>Added for you</th><th>When</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td data-l="Added"><code>max-score-picker</code></td><td data-l="When">A profile has no picker.</td><td data-l="Matters">Always takes the top score. Ties rotate. With a strong prefix scorer this can pile load on one pod.</td></tr>
+<tr><td data-l="Added"><code>single-profile-handler</code></td><td data-l="When">Exactly one profile and no handler.</td><td data-l="Matters">More than one profile needs the disaggregated or header handler, or the config is rejected.</td></tr>
+<tr><td data-l="Added">Scorer weight <code>1</code></td><td data-l="When">A scorer has no <code>weight</code>.</td><td data-l="Matters">Weights are relative: 2/2/3 is the same as 4/4/6.</td></tr>
+<tr><td data-l="Added">Data producers</td><td data-l="When">A filter or scorer needs data no plugin makes.</td><td data-l="Matters">For example the approximate prefix producer and the token estimator (about 4 bytes per token, no real tokenizer).</td></tr>
+<tr><td data-l="Added"><code>utilization-detector</code> as a filter</td><td data-l="When">Always, in every profile, even with flow control off.</td><td data-l="Matters">Drops pods with 5 or more waiting requests, KV cache at 80% or more, or metrics older than 200 ms. If every pod would be dropped it keeps them all.</td></tr>
+<tr><td data-l="Added">Config with no file</td><td data-l="When">You give no config at all.</td><td data-l="Matters"><code>queue-scorer</code> 2, <code>kv-cache-utilization-scorer</code> 2, <code>prefix-cache-scorer</code> 3. The Helm chart's default is the same blend.</td></tr>
+</tbody></table>
+<p class="seeal">For how prefill/decode works end to end, see <a href="https://aneeshkp.github.io/llm-d-router-explainer/#pd">Prefill/decode on the llm-d Router page</a>.</p>
+</div></section>
+
+<section class="band" id="scheduler"><div class="wrap">
+<h2>Scheduler cheat sheet</h2>
+<p>Filters remove pods. Scorers rank them from 0 to 1, multiplied by their weight and added up. The picker chooses. Tap a group.</p>
+<div class="tabs" role="tablist" aria-label="Plugin groups">
+<button type="button" role="tab" aria-selected="true" data-t="tf">Filters</button>
+<button type="button" role="tab" aria-selected="false" data-t="ts">Scorers</button>
+<button type="button" role="tab" aria-selected="false" data-t="tp">Pickers</button>
+</div>
+<div id="tf" role="tabpanel">
+<table class="tbl stack"><thead><tr><th>Filter</th><th>Keeps</th><th>Watch out</th></tr></thead><tbody>
+<tr><td data-l="Filter"><code>prefix-cache-affinity-filter</code><br><span class="tag b">Beta</span></td><td data-l="Keeps">Pods holding at least <code>affinityThreshold</code> (0.80) of the prompt in cache, unless those pods are so busy that waiting would cost more than <code>maxTTFTPenaltyMs</code> (18 s); then it keeps all.</td><td data-l="Watch out">The busy check uses <code>peakPrefillThroughput</code> (15,928 tokens/s), measured on the guide's hardware. Measure yours. Do not add a weighted <code>prefix-cache-scorer</code> after it.</td></tr>
+<tr><td data-l="Filter"><code>slo-headroom-tier-filter</code><br><span class="tag b">Beta</span></td><td data-l="Keeps">Pods predicted to meet the request's TTFT and TPOT targets (99% of the time; 1% explores).</td><td data-l="Watch out">Needs the latency predictor and the <code>x-llm-d-slo-ttft-ms</code> / <code>x-llm-d-slo-tpot-ms</code> headers, or it does nothing.</td></tr>
+<tr><td data-l="Filter"><code>prefill-filter</code>, <code>decode-filter</code>, <code>encode-filter</code><br><span class="tag b">Beta</span></td><td data-l="Keeps">Pods by their <code>llm-d.ai/role</code> label.</td><td data-l="Watch out"><code>decode-filter</code> also keeps pods with no role label; the others do not.</td></tr>
+<tr><td data-l="Filter"><code>label-selector-filter</code><br><span class="tag s">Stable</span></td><td data-l="Keeps">Pods matching a Kubernetes label selector.</td><td data-l="Watch out">Handy for keeping a model on a set of pods; it supports <code>matchLabels</code> and <code>matchExpressions</code>.</td></tr>
+<tr><td data-l="Filter"><code>session-affinity-filter</code><br><span class="tag a">Alpha</span></td><td data-l="Keeps">Only the pod this session used before, if it is still a candidate.</td><td data-l="Watch out">Use the filter or the scorer, not both. Place it after filters that can return nothing.</td></tr>
+<tr><td data-l="Filter"><code>utilization-filter</code><br><span class="tag a">Alpha</span></td><td data-l="Keeps">Pods under the limits you set (active requests, running, waiting, KV use).</td><td data-l="Watch out">By default it can remove every pod, which ends in a 503.</td></tr>
+<tr><td data-l="Filter"><code>endpoint-health-filter</code><br><span class="tag a">Alpha</span></td><td data-l="Keeps">Pods that are not failing metric scrapes or returning 502/503.</td><td data-l="Watch out">Put it first in the profile.</td></tr>
+</tbody></table>
+</div>
+<div id="ts" role="tabpanel" hidden>
+<table class="tbl stack"><thead><tr><th>Scorer</th><th>Score is high when</th><th>Watch out</th></tr></thead><tbody>
+<tr><td data-l="Scorer"><code>prefix-cache-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">More of the prompt is already cached on the pod.</td><td data-l="Watch out">To use precise cache data, set <code>prefixMatchInfoProducerName</code>. Without it, an approximate producer is created and the precise one is ignored.</td></tr>
+<tr><td data-l="Scorer"><code>queue-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The pod's waiting queue is shortest, compared with the other pods.</td><td data-l="Watch out">Relative: if every queue is empty, every pod scores 1.</td></tr>
+<tr><td data-l="Scorer"><code>kv-cache-utilization-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">KV cache use is low. Score = 1 − usage.</td><td data-l="Watch out">Absolute, not relative.</td></tr>
+<tr><td data-l="Scorer"><code>token-load-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">Few tokens are in flight on the pod, counting this request's uncached tokens.</td><td data-l="Watch out">Scale is <code>queueThresholdTokens</code> (4,194,304). With short prompts every pod scores close to 1, so tune it down or use another load scorer.</td></tr>
+<tr><td data-l="Scorer"><code>active-request-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">Few requests are in flight on the pod, as counted by the router.</td><td data-l="Watch out">Each router replica counts only its own requests.</td></tr>
+<tr><td data-l="Scorer"><code>running-requests-size-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The model server reports few running requests.</td><td data-l="Watch out">Relative, like the queue scorer.</td></tr>
+<tr><td data-l="Scorer"><code>load-aware-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The waiting queue is empty.</td><td data-l="Watch out">Its top score is 0.5, so it pulls half as hard as its weight suggests.</td></tr>
+<tr><td data-l="Scorer"><code>latency-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">Predicted latency fits the target with the right headroom (TTFT weight 0.8, TPOT 0.2).</td><td data-l="Watch out">Needs the latency predictor. Pairs with <code>weighted-random-picker</code>.</td></tr>
+<tr><td data-l="Scorer"><code>lora-affinity-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The LoRA adapter is already loaded (1.0) or there is a free slot (0.8).</td><td data-l="Watch out">Only matters when requests name adapters.</td></tr>
+<tr><td data-l="Scorer"><code>no-hit-lru-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">A request with no cache hit goes to the pod used least recently.</td><td data-l="Watch out">Spreads new prefixes so caches grow evenly.</td></tr>
+<tr><td data-l="Scorer"><code>context-length-aware</code><br><span class="tag b">Beta</span></td><td data-l="High when">The prompt length fits the pod's <code>llm-d.ai/context-length-range</code> label.</td><td data-l="Watch out">The type name has no <code>-scorer</code> suffix.</td></tr>
+<tr><td data-l="Scorer"><code>session-affinity-scorer</code><br><span class="tag a">Alpha</span></td><td data-l="High when">The pod served this session before (1, others 0).</td><td data-l="Watch out">A soft preference that load can outweigh. Needs the Alpha flag.</td></tr>
+<tr><td data-l="Scorer"><code>mm-embeddings-cache-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The pod already encoded this request's images or other media.</td><td data-l="Watch out">For multimodal models.</td></tr>
+</tbody></table>
+</div>
+<div id="tp" role="tabpanel" hidden>
+<table class="tbl stack"><thead><tr><th>Picker</th><th>Picks</th><th>Good with</th></tr></thead><tbody>
+<tr><td data-l="Picker"><code>max-score-picker</code><br><span class="tag s">Stable</span></td><td data-l="Picks">The highest total score; ties rotate.</td><td data-l="Good with">Most setups. It is the default.</td></tr>
+<tr><td data-l="Picker"><code>weighted-random-picker</code><br><span class="tag s">Stable</span></td><td data-l="Picks">At random, with higher scores more likely (<code>temperature</code> 1.0). Pods scoring 0 are skipped unless you set <code>explorationBudget</code>.</td><td data-l="Good with">Smooth scores such as predicted latency, to avoid every request landing on one pod.</td></tr>
+<tr><td data-l="Picker"><code>random-picker</code><br><span class="tag s">Stable</span></td><td data-l="Picks">Any pod, ignoring scores.</td><td data-l="Good with">Baselines and tests.</td></tr>
+</tbody></table>
+</div>
+<p class="seeal">To see how weights trade off on live numbers, try the <a href="https://aneeshkp.github.io/llm-d-router-explainer/#ranker">plugin ranker on the llm-d Router page</a>.</p>
+</div></section>
+
+<section class="band" id="flow" style="background:var(--card)"><div class="wrap">
+<h2>Flow control in plain words</h2>
+<p>Without flow control, every request goes straight to scheduling. With it, requests wait in queues inside the router while the pods are full, and the router releases them in an order you choose. It is <b>off by default</b>: add <code>featureGates: [flowControl]</code> to the config, or start the router with <code>--feature-gates=flowControl=true</code>.</p>
+<div class="tiers">
+<div><i>Step 1</i><b>Priority band</b><span>Strict: the highest band with work always goes first. Priority comes from the <code>InferenceObjective</code> named in the <code>x-llm-d-inference-objective</code> header. No header means priority 0.</span></div>
+<div><i>Step 2</i><b>Fairness policy</b><span>Inside a band, which flow goes next. A flow is one value of the <code>x-llm-d-inference-fairness-id</code> header, usually a tenant. Default is one shared queue (<code>global-strict-fairness-policy</code>).</span></div>
+<div><i>Step 3</i><b>Ordering policy</b><span>Inside a flow, which request goes next. Default is first come, first served (<code>fcfs-ordering-policy</code>).</span></div>
+<div><i>The gate</i><b>Saturation detector</b><span>Nothing leaves the queue while the detector says the pods are full. Default is <code>utilization-detector</code> (queue of 5, KV at 80%).</span></div>
+</div>
+<div class="two">
+<div class="panel">
+<h3>Policies you can swap in</h3>
+<table class="tbl stack"><thead><tr><th>Slot</th><th>Plugin</th><th>Pick it for</th></tr></thead><tbody>
+<tr><td data-l="Slot">Fairness</td><td data-l="Plugin"><code>round-robin-fairness-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Tenants take turns, one request each.</td></tr>
+<tr><td data-l="Slot">Fairness</td><td data-l="Plugin"><code>weighted-fair-share-fairness-policy</code> <span class="tag a">Alpha</span></td><td data-l="For">Tenants get shares by weight, charged by tokens used.</td></tr>
+<tr><td data-l="Slot">Fairness</td><td data-l="Plugin"><code>program-aware-fairness</code> <span class="tag b">Beta</span></td><td data-l="For">Agents: least service used first, or deepest conversation turn first (<code>turn-priority</code>).</td></tr>
+<tr><td data-l="Slot">Ordering</td><td data-l="Plugin"><code>edf-ordering-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Earliest deadline (arrival plus time to live) first.</td></tr>
+<tr><td data-l="Slot">Ordering</td><td data-l="Plugin"><code>slo-deadline-ordering-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Earliest TTFT target from <code>x-llm-d-slo-ttft-ms</code> first.</td></tr>
+<tr><td data-l="Slot">Gate</td><td data-l="Plugin"><code>concurrency-detector</code> <span class="tag b">Beta</span></td><td data-l="For">A fixed cap per pod (default 100 requests). Does not look at KV cache.</td></tr>
+<tr><td data-l="Slot">Gate</td><td data-l="Plugin"><code>max-saturation-detector</code> <span class="tag b">Beta</span></td><td data-l="For">Combine two detectors and use whichever is fuller.</td></tr>
+<tr><td data-l="Slot">Ceiling</td><td data-l="Plugin"><code>priority-holdback-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Hold back low bands earlier so high bands keep headroom. Needs <code>minCeiling</code>.</td></tr>
+</tbody></table>
+</div>
+<div class="panel">
+<h3>On or off: what changes</h3>
+<table class="tbl stack"><thead><tr><th></th><th>Flow control off</th><th>Flow control on</th></tr></thead><tbody>
+<tr><td data-l="">Pods full</td><td data-l="Off">Priority 0 and above go through anyway. Priority below 0 gets a 429.</td><td data-l="On">Requests wait in their band and are released as pods free up.</td></tr>
+<tr><td data-l="">Order</td><td data-l="Off">Arrival order.</td><td data-l="On">Band, then fairness, then ordering policy.</td></tr>
+<tr><td data-l="">Waiting too long</td><td data-l="Off">No waiting.</td><td data-l="On">After <code>defaultRequestTTL</code> (60 s) the request gets a 429.</td></tr>
+<tr><td data-l="">Queue limits</td><td data-l="Off">None.</td><td data-l="On">Per band: 5,000 requests and 1G bytes by default. Overall: no limit.</td></tr>
+<tr><td data-l="">Low priority already running</td><td data-l="Off">Runs to the end.</td><td data-l="On">With <code>enableEviction: true</code>, priority below 0 can be stopped (429) to make room.</td></tr>
+</tbody></table>
+<h3 style="margin-top:18px">Error codes clients see</h3>
+<table class="tbl stack"><thead><tr><th>Code</th><th>Reason</th></tr></thead><tbody>
+<tr><td data-l="Code">429</td><td data-l="Reason">Pods full and request shed, waited past its time to live, or evicted. Retry later.</td></tr>
+<tr><td data-l="Code">503</td><td data-l="Reason">No pods, client went away, or the router is shutting down.</td></tr>
+<tr><td data-l="Code">500</td><td data-l="Reason">Internal error in the router.</td></tr>
+</tbody></table>
+</div>
+</div>
+<p class="seeal">The <a href="https://aneeshkp.github.io/llm-d-router-explainer/#flow">flow control animation on the llm-d Router page</a> shows bands and fairness moving. The <a href="https://aneeshkp.github.io/llm-d-batch-gateway-explainer/">Batch Gateway page</a> shows batch jobs riding in a low band.</p>
+</div></section>
+
+<section class="band" id="handler"><div class="wrap">
+<h2>The request handler</h2>
+<p>Most setups never write a <code>requestHandler</code> block. You touch it in two cases: the payload is not an API the router can read, or you want to shed load before scheduling.</p>
+<table class="tbl stack"><thead><tr><th>Part</th><th>Runs</th><th>What it does</th><th>Examples</th></tr></thead><tbody>
+<tr><td data-l="Part"><span class="dotk k1"></span>Parsers</td><td data-l="Runs">First</td><td data-l="Does">Turn the body into model, prompt and messages. If you set none, the router tries OpenAI, Anthropic, vLLM and a few others, and falls back to passthrough.</td><td data-l="Examples"><code>passthrough-parser</code> for opaque payloads. It must be last in the list.</td></tr>
+<tr><td data-l="Part"><span class="dotk k1"></span>Data producers</td><td data-l="Runs">After flow control, before scheduling</td><td data-l="Does">Compute facts once so filters and scorers can share them.</td><td data-l="Examples"><code>token-producer</code>, <code>approx-prefix-cache-producer</code>, <code>precise-prefix-cache-producer</code>, <code>inflight-load-producer</code>, <code>predicted-latency-producer</code></td></tr>
+<tr><td data-l="Part"><span class="dotk k1"></span>Screeners</td><td data-l="Runs">Between producers</td><td data-l="Does">Drop pods for this request. If all are dropped, the client gets a 503.</td><td data-l="Examples"><code>endpoint-pin-screener</code>, <code>disaggregatedset-rollout-screener</code> <span class="tag a">Alpha</span></td></tr>
+<tr><td data-l="Part"><span class="dotk k1"></span>Admitters</td><td data-l="Runs">Just before scheduling</td><td data-l="Does">Reject a request early. They only ever turn away priority below 0.</td><td data-l="Examples"><code>latency-slo-admitter</code>, <code>probabilistic-admitter</code> <span class="tag b">Beta</span>, <code>prefix-cache-aware-admitter</code> <span class="tag a">Alpha</span></td></tr>
+</tbody></table>
+<h3 style="margin-top:22px">Two producers worth choosing on purpose</h3>
+<div class="two">
+<div class="panel"><h3>Approximate prefix cache</h3><p>The router remembers which prompts it sent to which pod and guesses what is cached. Nothing to set up, and it is the default. It can be wrong after evictions or restarts.</p></div>
+<div class="panel"><h3>Precise prefix cache</h3><p>vLLM publishes KV cache events over ZMQ and the router keeps a real index. It needs exact tokens: a <code>token-producer</code> with a vLLM render backend and <code>modelName</code> (the default estimate backend is refused), <code>--kv-events-config</code> on vLLM, and the producer registered under <code>endpoint-notification-source</code>. See the <a href="https://aneeshkp.github.io/kv-caching-offloading-explainer/">KV cache page</a>.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="mistakes" style="background:var(--card)"><div class="wrap">
+<h2>Common mistakes</h2>
+<p>Each of these was checked against the v1.1.0 code. Most fail quietly: the config loads and routing is just worse.</p>
+<ol class="mist">
+<li><b>Forgetting the hidden filter</b>The utilization detector filters every profile, even with flow control off. A pod with 5 waiting requests or 80% KV cache is skipped.</li>
+<li><b>prefix-based-pd-decider with no nonCachedTokens</b>The default is 0, which turns prefill/decode splitting off.</li>
+<li><b>Affinity filter plus a weighted prefix scorer</b>The scorer cancels the filter's escape hatch for busy pods. Pair the filter with one load scorer.</li>
+<li><b>Precise cache without naming the producer</b>Every consumer needs <code>prefixMatchInfoProducerName: precise-prefix-cache-producer</code>, or an approximate producer is used instead.</li>
+<li><b>token-load-scorer on short prompts</b>Its scale is about 4 million tokens, so short requests barely move the score.</li>
+<li><b>Expecting flow control by default</b>Priority bands and fairness do nothing until <code>featureGates: [flowControl]</code> is set.</li>
+<li><b>Predicted latency without the predictor</b>Enable <code>router.latencyPredictor.enabled</code> in Helm, and set <code>streamingMode: true</code> when clients stream or you have a TPOT target.</li>
+<li><b>Alpha plugins without the flag</b>Session affinity, header profiles, weighted fair share and others need <code>--allow-experimental-plugins</code>.</li>
+<li><b>Copying peakPrefillThroughput</b>The 15,928 and 33,821 values were measured on the guides' GPUs and models. Measure yours with the calibration recipe in the llm-d guides.</li>
+<li><b>Several router replicas with in-flight counters</b>Load counted by the router is per replica unless state sync is set up. The P/D guide runs one replica for this reason.</li>
+</ol>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<div class="series" role="navigation" aria-label="llm-d, explained series">
+<p class="series-k">This page is part of a series: <b>llm-d, explained</b></p>
+<ol>
+<li><a href="https://aneeshkp.github.io/llm-d-router-explainer/"><span class="sn">1</span><span class="st2"><b>llm-d Router</b><small>How each request gets sent to the right model server</small></span></a></li>
+<li><a href="https://aneeshkp.github.io/kv-caching-offloading-explainer/"><span class="sn">2</span><span class="st2"><b>KV cache offloading</b><small>How KV cache lives beyond GPU memory, and how the router finds it</small></span></a></li>
+<li><a href="https://aneeshkp.github.io/llm-d-batch-gateway-explainer/"><span class="sn">3</span><span class="st2"><b>Batch Gateway</b><small>How huge batch jobs share GPUs with chat traffic</small></span></a></li>
+<li><a href="https://aneeshkp.github.io/llm-d-scheduling-explainer/" aria-current="page"><span class="sn">4</span><span class="st2"><b>Router setup</b><small>Pick the scheduling, profile and flow control combination for your workload</small><span class="here">You are here</span></span></a></li>
+</ol>
+</div>
+<div><b>Picking a router setup</b><br><span style="color:#9fc3d0">Researched against llm-d/llm-d-router v1.1.0 and the llm-d/llm-d guides, December 2026. Sample configs follow the guides; check numbers marked as hardware-specific.</span></div>
+<div><a href="https://github.com/llm-d/llm-d-router">llm-d-router</a> · <a href="https://github.com/llm-d/llm-d/tree/main/guides">llm-d guides</a> · <a href="https://github.com/aneeshkp/llm-d-scheduling-explainer">Page source</a></div>
+</div></footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+let codeN=0;
+function hlYaml(y){return y.split('\n').map(l=>/^\s*#/.test(l)?'<span class="cm">'+esc(l)+'</span>':esc(l)).join('\n');}
+function code(title,y){const id='code'+(++codeN);return '<div class="codehead"><span>'+title+'</span><button class="copy" type="button" data-copy="'+id+'">Copy</button></div><pre id="'+id+'">'+hlYaml(y)+'</pre>';}
+document.addEventListener('click',e=>{const b=e.target.closest('button.copy[data-copy]');if(!b)return;const pre=$(b.dataset.copy);if(!pre)return;
+ const t=pre.textContent;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1400);};
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>{});});
+/* theme */
+(()=>{const b=$('theme'),r=document.documentElement;const set=t=>{r.dataset.theme=t;b.textContent=t==='dark'?'Light':'Dark';};
+ b.addEventListener('click',()=>set(r.dataset.theme==='dark'?'light':'dark'));set(r.dataset.theme||'dark');})();
+/* tabs */
+(()=>{const bs=[...document.querySelectorAll('.tabs button')];bs.forEach(b=>b.addEventListener('click',()=>{bs.forEach(x=>{const on=x===b;x.setAttribute('aria-selected',on);$(x.dataset.t).hidden=!on;});}));})();
+/* request order */
+const STEPS=[
+{k:1,t:'Parse',s:'Read the body and headers',h:'<p>A <b>parser</b> turns the body into model, prompt and messages. Header plugins read the <b>fairness ID</b> (<code>x-llm-d-inference-fairness-id</code>) and the <b>objective</b> (<code>x-llm-d-inference-objective</code>), which sets priority.</p><p>A GET such as a model list can be answered here by a responder without going further.</p>'},
+{k:2,t:'Flow control',s:'Wait, go, or 429',h:'<p>If flow control is on, the request joins the queue for its priority band and flow, and leaves when the saturation detector says there is room. It can be rejected with a 429 if it waits past its time to live.</p><p>If flow control is off, it goes straight on, unless the pool is full and its priority is below 0; then it gets a 429.</p>'},
+{k:1,t:'Find pods',s:'List candidate endpoints',h:'<p>The router lists the pods in the InferencePool that could serve this request. Nothing has been scored yet.</p>'},
+{k:1,t:'Produce data',s:'Tokens, cache, load, latency',h:'<p><b>Data producers</b> compute facts once for everyone: token count, how much of the prompt each pod has cached, in-flight load, predicted latency. The approximate prefix producer and the token estimator are added automatically when a plugin needs them.</p>'},
+{k:1,t:'Screen and admit',s:'Drop pods, shed early',h:'<p><b>Screeners</b> remove pods for this request; if none are left the client gets a 503. Then <b>admitters</b> may reject the request, but only when its priority is below 0. Example: <code>latency-slo-admitter</code> sheds a sheddable request no pod can serve in time.</p>'},
+{k:3,t:'Profile handler',s:'Choose which profiles run',h:'<p>The <b>profile handler</b> picks the profiles. With one profile it just runs it. With prefill/decode it runs decode, then asks a decider whether to also run prefill.</p>'},
+{k:4,t:'Scheduling profile',s:'Filter, score, pick',h:'<p>For each profile: <b>filters</b> remove pods (the hidden utilization filter is one of them), <b>scorers</b> each give 0 to 1 times their weight and the totals rank the pods, and the <b>picker</b> chooses. The handler then marks which result the request is sent to.</p>'},
+{k:4,t:'Send and learn',s:'Forward, then watch the reply',h:'<p>Pre-request hooks set headers, for example which prefill pod the routing sidecar should use, and record what was sent where. As the response streams back, response hooks update in-flight counts and train the latency predictor.</p>'}];
+(()=>{const ol=$('ord'),det=$('orddet');const names={1:'Request handler',2:'Flow control',3:'Profile handler',4:'Scheduling profile'};
+ ol.innerHTML=STEPS.map((x,i)=>'<li><button type="button" role="tab" class="k'+x.k+'" aria-selected="'+(i===0)+'" data-i="'+i+'"><span class="i">'+(i+1)+'</span>'+x.t+'<small>'+x.s+'</small></button></li>').join('');
+ const show=i=>{const x=STEPS[i];det.innerHTML='<p class="tag" style="margin:0 0 8px"><span class="dotk k'+x.k+'"></span>'+names[x.k]+'</p><h3>'+(i+1)+'. '+x.t+'</h3>'+x.h;
+  ol.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.i==i));};
+ ol.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i);});show(0);})();
+
+/* tiny YAML writer: keys starting with # become comments */
+function ysc(x){if(typeof x!=='string')return String(x);return /^[\s\d\-?]|[:#@{}\[\],&*!|>'"%`]|\s$|^(true|false|null|yes|no|on|off|~)$/i.test(x)?'"'+x.replace(/"/g,'\\"')+'"':x;}
+function yobj(o,ind){return Object.entries(o).filter(([,x])=>x!==undefined).map(([k,x])=>k[0]==='#'?ind+'# '+x:ind+k+':'+yval(x,ind)).join('\n');}
+function yval(x,ind){
+ if(Array.isArray(x))return '\n'+x.map(e=>{if(e&&typeof e==='object'){const s=yobj(e,ind+'  ');return ind+'- '+s.slice(ind.length+2);}return ind+'- '+ysc(e);}).join('\n');
+ if(x&&typeof x==='object')return '\n'+yobj(x,ind+'  ');
+ return ' '+ysc(x);}
+const yaml=o=>yobj(o,'');
+const GH='https://github.com/llm-d/llm-d/tree/main/guides/';
+const CHART='https://github.com/llm-d/llm-d-router/blob/main/config/charts/routerlib/templates/_config.yaml';
+const Q=[
+{id:'api',l:'What do requests look like?',h:'The router reads OpenAI, Anthropic and vLLM bodies. Anything else is opaque to it.',o:[['parsed','A normal LLM API'],['opaque','Something it cannot read']]},
+{id:'prompt',l:'Prompts',h:'Shared prefixes: system prompts, RAG context, agent history, long multi-turn chats.',o:[['short','Short, mostly unique'],['shared','Long, or sharing prefixes']],need:'parsed'},
+{id:'cache',l:'How should the router know what is cached?',h:'Precise needs vLLM KV events and an exact tokenizer.',o:[['approx','Estimate it (default)'],['precise','Precise, from vLLM events']],need:'parsed'},
+{id:'lat',l:'Latency goals',h:'Predicting latency needs the latency predictor sidecars.',o:[['none','Just balance load'],['predict','Route by predicted latency'],['slo','Meet per-request TTFT/TPOT targets']],need:'parsed'},
+{id:'pd',l:'Prefill/decode split',h:'Separate pods for the prompt pass and for generating tokens.',o:[['off','No'],['always','Every request'],['long','Only long uncached prompts']],need:'parsed'},
+{id:'traffic',l:'Traffic mix',h:'Who should go first when pods are full?',o:[['one','One class of traffic'],['priority','Chat before batch'],['tenants','Fair share between tenants'],['both','Both']]},
+{id:'lora',l:'LoRA adapters',h:'Requests name adapters that pods load on demand.',o:[['no','No'],['yes','Yes']],need:'parsed'},
+{id:'sess',l:'Keep a session on one pod',h:'Only offered for opaque payloads; uses an Alpha plugin.',o:[['no','No'],['yes','Yes']],need:'opaque'}];
+const PRESETS=[
+['Chat app','Short prompts, one class',{api:'parsed',prompt:'short',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],
+['RAG or agents','Long shared prefixes',{api:'parsed',prompt:'shared',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],
+['Chat plus batch','Batch waits for chat',{api:'parsed',prompt:'short',cache:'approx',lat:'none',pd:'off',traffic:'priority',lora:'no',sess:'no'}],
+['Many tenants','Fair share, shared prompts',{api:'parsed',prompt:'shared',cache:'approx',lat:'none',pd:'off',traffic:'tenants',lora:'no',sess:'no'}],
+['Strict latency targets','TTFT and TPOT per request',{api:'parsed',prompt:'shared',cache:'approx',lat:'slo',pd:'off',traffic:'one',lora:'no',sess:'no'}],
+['Big model, P/D split','Only long prompts split',{api:'parsed',prompt:'shared',cache:'approx',lat:'none',pd:'long',traffic:'one',lora:'no',sess:'no'}],
+['Precise cache','vLLM KV events',{api:'parsed',prompt:'shared',cache:'precise',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],
+['Opaque payload','Router cannot read body',{api:'opaque',prompt:'short',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'yes'}]];
+const S=Object.assign({},PRESETS[1][2]);
+const C=t=>'<code>'+esc(t)+'</code>';
+function build(s){
+ const op=s.api==='opaque',pr=!op&&s.cache==='precise',lat=op?'none':s.lat,pd=op?'off':s.pd,lora=!op&&s.lora==='yes',shared=!op&&s.prompt==='shared';
+ const PL=[],PRF=[],why=[],watch=[],helm=[],guides=[];let parsers,dl,fg,fc,objs=[],alpha=false;
+ const add=p=>{PL.push(p);return p.name||p.type;};
+ const PN='precise-prefix-cache-producer',pfx=pr?{prefixMatchInfoProducerName:PN}:{};
+ const rows={rh:'',fc:'',ph:'',sp:[]};
+ const prof=(name,refs)=>{PRF.push({name,plugins:refs});rows.sp.push([name,refs]);};
+ if(pr){
+  add({type:'token-producer','#':'Exact tokens are required for precise matching: the default estimate backend is refused.',parameters:{modelName:'<your-model>',vllm:{url:'http://<your-vllm-render-service>:8000'}}});
+  add({type:'endpoint-notification-source'});
+  add({type:PN,parameters:{tokenProcessorConfig:{blockSizeTokens:64,hashAlgorithm:'xxh64'},kvEventsConfig:{engineType:'vllm',topicFilter:'kv@',discoverPods:true,podDiscoveryConfig:{'#1':'The port vLLM publishes KV events on (--kv-events-config).',socketPort:5557}}}});
+  dl={sources:[{pluginRef:'endpoint-notification-source',extractors:[{pluginRef:PN}]}]};
+  why.push('vLLM tells the router which KV blocks each pod holds, so cache hits are known, not guessed.');
+  watch.push('Start vLLM with prefix caching on and '+C('--kv-events-config')+' publishing on the same port.');
+  watch.push('The token producer needs a vLLM render endpoint for your model. Replace the two placeholders.');
+  guides.push(['precise-prefix-cache-routing',GH+'precise-prefix-cache-routing']);
+ }
+ let decider;
+ if(pd!=='off'){
+  if(pd==='always'){decider=add({type:'always-disagg-pd-decider'});why.push('Every request is split: the prompt pass runs on a prefill pod, tokens are generated on a decode pod.');}
+  else{decider=add({type:'prefix-based-pd-decider','#':'Default nonCachedTokens is 0, which never splits. 512 is the README example; tune it to your prompts.',parameters:Object.assign({nonCachedTokens:512},pfx)});
+   why.push('Only prompts with at least 512 tokens not already cached on the decode pod go through a prefill pod. Short or cached prompts stay on one pod.');
+   watch.push('Leaving '+C('nonCachedTokens')+' unset turns splitting off without any error.');}
+  add({type:'disagg-profile-handler',parameters:{deciders:{prefill:decider}}});
+  add({type:'prefill-filter'});add({type:'decode-filter'});
+  rows.ph=C('disagg-profile-handler')+' with '+C(decider)+'. Decode always runs; prefill runs when the decider says so.';
+  watch.push('Pods need the '+C('llm-d.ai/role')+' label, and decode pods need the routing sidecar.');
+ }else rows.ph=C('single-profile-handler')+', added for you.';
+ const loraRef=lora&&lat==='none'?[{pluginRef:'lora-affinity-scorer'}]:[];
+ let mode;
+ if(op){
+  mode='opaque';parsers=[{pluginRef:'passthrough-parser'}];
+  add({type:'passthrough-parser'});add({type:'active-request-scorer'});
+  const refs=[{pluginRef:'active-request-scorer',weight:1}];
+  if(s.sess==='yes'){add({type:'session-affinity-scorer'});refs.push({pluginRef:'session-affinity-scorer',weight:1});alpha=true;
+   why.push('The session scorer prefers the pod a session used before. The router returns an '+C('x-session-token')+' header and the client sends it back.');}
+  prof('default',refs);
+  rows.rh=C('passthrough-parser')+' only. The body is forwarded unread.';
+  why.unshift('The router cannot read the prompt, so prefix and token plugins have nothing to work with. It balances on requests in flight, which it counts itself.');
+  guides.push(['Helm chart: payload-agnostic.yaml',CHART]);
+ }else if(lat!=='none'){
+  mode='latency';
+  if(!pr)add({type:'approx-prefix-cache-producer',parameters:{'#1':'131072 suits most GPU setups; the TPU guide raises it to 262144 for very long prompts.',maxPrefixTokensToMatch:131072}});
+  const lp=Object.assign({},pfx);if(lat==='slo'||pd!=='off')lp.streamingMode=true;
+  add(Object.keys(lp).length?{type:'predicted-latency-producer',parameters:lp}:{type:'predicted-latency-producer'});
+  const aff=(name,th)=>add({type:'prefix-cache-affinity-filter',name,parameters:Object.assign({affinityThreshold:th,ttftSource:'latencyPredictor',maxTTFTPenaltyMs:5000},pfx)});
+  helm.push('router.latencyPredictor.enabled: true');
+  why.push('A small model learns how long each pod takes from real traffic and predicts TTFT and TPOT for this request; the picker samples pods weighted by that prediction.');
+  watch.push('Needs the latency predictor training and prediction servers ('+C('router.latencyPredictor.enabled: true')+' in Helm).');
+  if(lora)watch.push('No llm-d guide combines LoRA with predicted latency, so the LoRA scorer is left out here.');
+  if(pd!=='off'){
+   aff('loose-affinity-filter',0.8);
+   add({type:'latency-scorer',name:'ttft-scorer',parameters:Object.assign({ttftWeight:1,tpotWeight:0},pfx)});
+   add({type:'latency-scorer',name:'tpot-scorer',parameters:Object.assign({ttftWeight:0,tpotWeight:1},pfx)});
+   add({type:'weighted-random-picker'});
+   prof('prefill',[{pluginRef:'prefill-filter'},{pluginRef:'loose-affinity-filter'},{pluginRef:'ttft-scorer'},{pluginRef:'weighted-random-picker'}]);
+   prof('decode',[{pluginRef:'decode-filter'},{pluginRef:'tpot-scorer'},{pluginRef:'weighted-random-picker'}]);
+   why.push('Prefill pods are ranked on predicted TTFT, decode pods on predicted TPOT.');
+   if(lat==='slo')watch.push('No llm-d guide enforces SLO headers together with a prefill/decode split. This config routes on predicted latency and leaves out the SLO filter and admitter.');
+   guides.push(['predicted-latency-routing (P/D values)',GH+'predicted-latency-routing']);
+  }else if(lat==='slo'){
+   aff('strict-affinity-filter',0.99);aff('loose-affinity-filter',0.8);
+   add({type:'latency-scorer',...(pr?{parameters:pfx}:{})});add({type:'weighted-random-picker'});
+   add({type:'slo-headroom-tier-filter'});add({type:'latency-slo-admitter'});
+   prof('default',[{pluginRef:'strict-affinity-filter'},{pluginRef:'slo-headroom-tier-filter'},{pluginRef:'loose-affinity-filter'},{pluginRef:'latency-scorer'},{pluginRef:'weighted-random-picker'}]);
+   why.push('Pods predicted to miss the request\'s targets are filtered out first. If no pod can make it, '+C('latency-slo-admitter')+' sheds requests with priority below 0 with a 429.');
+   watch.push('Clients send '+C('x-llm-d-slo-ttft-ms')+' and '+C('x-llm-d-slo-tpot-ms')+'. A TPOT target needs '+C('"stream": true')+'.');
+   guides.push(['predicted-latency-routing (SLO values)',GH+'predicted-latency-routing']);
+  }else{
+   aff('loose-affinity-filter',0.8);add({type:'latency-scorer',...(pr?{parameters:pfx}:{})});add({type:'weighted-random-picker'});
+   prof('default',[{pluginRef:'loose-affinity-filter'},{pluginRef:'latency-scorer'},{pluginRef:'weighted-random-picker'}]);
+   watch.push('If your clients stream, set '+C('streamingMode: true')+' on the producer so it learns from token timings.');
+   guides.push(['predicted-latency-routing',GH+'predicted-latency-routing']);
+  }
+  rows.rh='Default parsers. '+C('predicted-latency-producer')+(pr?' with the precise prefix producer':' with the approximate prefix producer')+(lat==='slo'&&pd==='off'?'; '+C('latency-slo-admitter')+' sheds sheddable requests that cannot meet their target.':'.');
+ }else if(shared||pr||pd!=='off'){
+  mode='affinity';
+  if(!pr)add(pd!=='off'?{type:'approx-prefix-cache-producer',parameters:{maxPrefixTokensToMatch:131072}}:{type:'approx-prefix-cache-producer'});
+  add(pr?{type:'inflight-load-producer',parameters:pfx}:{type:'inflight-load-producer'});
+  const ap=Object.assign({},pfx);if(pr&&pd==='off')ap['#1']='Default peakPrefillThroughput (15928) was measured on the guide\'s GPUs. Measure yours.';if(pd!=='off'){ap['#1']='Measured on the P/D guide\'s GPUs (gpt-oss-120b on H200). Measure yours.';ap.peakPrefillThroughput=33821;}
+  add(Object.keys(ap).length?{type:'prefix-cache-affinity-filter',parameters:ap}:{type:'prefix-cache-affinity-filter','#':'Default peakPrefillThroughput (15928) was measured on the guide\'s GPUs. Measure yours.'});
+  add({type:'token-load-scorer'});
+  if(lora)add({type:'lora-affinity-scorer'});
+  if(pd!=='off'){
+   add({type:'active-request-scorer'});add({type:'max-score-picker'});
+   prof('prefill',[{pluginRef:'prefill-filter'},{pluginRef:'prefix-cache-affinity-filter'},{pluginRef:'token-load-scorer'},...loraRef,{pluginRef:'max-score-picker'}]);
+   prof('decode',[{pluginRef:'decode-filter'},{pluginRef:'active-request-scorer'},...loraRef,{pluginRef:'max-score-picker'}]);
+   why.push('Prefill is limited by prompt tokens, so it keeps prefixes on warm pods and balances on token load. Decode is limited by concurrent requests, so it picks the least busy pod.');
+   guides.push(['pd-disaggregation',GH+'pd-disaggregation']);
+  }else{
+   prof('default',[{pluginRef:'prefix-cache-affinity-filter'},{pluginRef:'token-load-scorer'},...loraRef]);
+   if(!pr)guides.push(['optimized-baseline',GH+'optimized-baseline']);
+  }
+  why.unshift('The affinity filter keeps a request on pods that already hold most of its prompt, unless they are so busy that recomputing elsewhere is faster. Then the least loaded pod wins on tokens in flight.');
+  watch.push(C('peakPrefillThroughput')+' sets when a warm pod counts as too busy. It depends on your GPU and model; the guides have a calibration recipe.');
+  watch.push('In-flight token counts are per router replica. The P/D guide runs one replica for this reason.');
+  rows.rh='Default parsers. '+(pr?'Exact tokenizer and precise KV-event producer':'Approximate prefix producer')+' plus '+C('inflight-load-producer')+'.';
+ }else{
+  mode='blend';
+  add({type:'queue-scorer'});add({type:'kv-cache-utilization-scorer'});add({type:'prefix-cache-scorer'});if(lora)add({type:'lora-affinity-scorer'});
+  prof('default',[{pluginRef:'queue-scorer',weight:2},{pluginRef:'kv-cache-utilization-scorer',weight:2},{pluginRef:'prefix-cache-scorer',weight:3},...(lora?[{pluginRef:'lora-affinity-scorer',weight:1}]:[])]);
+  why.unshift('Short, unique prompts gain little from cache affinity, so a blend of queue length, KV cache use and prefix hits spreads load well. This is the router\'s own default.');
+  watch.push('With '+C('max-score-picker')+' a strong prefix score can pile repeated prompts on one pod. If prompts grow or share prefixes, switch to the affinity setup.');
+  rows.rh='Default parsers. The approximate prefix producer is added for you.';
+  guides.push(['Helm chart default (default-plugins.yaml)',CHART]);
+ }
+ if(lora){if(mode!=='latency')why.push(C('lora-affinity-scorer')+' prefers pods that already have the adapter loaded (1.0) or have a free slot (0.8).');}
+ // flow control
+ if(s.traffic==='one'){rows.fc='Off (default). When pods are full, only requests with priority below 0 get a 429.';}
+ else{
+  fg=['flowControl'];const fair=s.traffic!=='priority',prio=s.traffic!=='tenants';
+  if(fair)add({type:'round-robin-fairness-policy'});
+  const b0={priority:0};if(fair)b0.fairnessPolicyRef='round-robin-fairness-policy';
+  const bands=[b0];
+  if(prio){const b={priority:-10,'#1':'A small queue for sheddable work: when it fills, more batch requests get a 429 at once.',maxRequests:'50'};if(fair)b.fairnessPolicyRef='round-robin-fairness-policy';bands.push(b);
+   objs.push({apiVersion:'llm-d.ai/v1',kind:'InferenceObjective',metadata:{name:'batch'},spec:{priority:-10,poolRefs:[{name:'<your-inference-pool>'}]}});}
+  fc={defaultRequestTTL:'60s',priorityBands:bands};
+  rows.fc='On. '+(prio?'Band 0 for chat (no header needed), band -10 for batch. ':'One band. ')+(fair?'Round robin between tenants by '+C('x-llm-d-inference-fairness-id')+'.':'Inside a band, first come first served.');
+  if(prio){why.push('Batch requests send '+C('x-llm-d-inference-objective: batch')+'. They wait in band -10 and are released only when band 0 has nothing waiting.');
+   watch.push('Strict bands mean batch can wait a long time while chat is busy. After 60 s in the queue it gets a 429, so the batch client must retry. '+C('priority-holdback-policy')+' is the knob for keeping room for chat earlier.');}
+  if(fair)why.push('Each tenant sends '+C('x-llm-d-inference-fairness-id')+'. Round robin gives each tenant a turn, so one busy tenant cannot fill the queue for everyone.');
+  guides.push(['flow-control',GH+'flow-control']);
+ }
+ watch.push('Every profile also gets the hidden utilization filter (5 waiting requests, 80% KV cache, metrics older than 200 ms).');
+ if(alpha){helm.push('router.epp.flags.allow-experimental-plugins: true');watch.unshift(C('session-affinity-scorer')+' is Alpha: the router refuses it without '+C('--allow-experimental-plugins')+'.');}
+ const cfg={'#0':'EndpointPickerConfig built by the combination picker (llm-d-router v1.1.0)',apiVersion:'llm-d.ai/v1',kind:'EndpointPickerConfig'};
+ if(fg)cfg.featureGates=fg;
+ cfg.plugins=PL;
+ if(parsers)cfg.requestHandler={parsers};
+ if(dl)cfg.dataLayer=dl;
+ cfg.schedulingProfiles=PRF;
+ if(fc)cfg.flowControl=fc;
+ return {mode,rows,why,watch,helm,guides,y:yaml(cfg),obj:objs.map(yaml).join('\n---\n'),cfg};
+}
+
+/* picker UI */
+(()=>{
+ const pre=$('presets'),qs=$('qs'),res=$('res');
+ pre.innerHTML=PRESETS.map((p,i)=>'<button type="button" role="radio" aria-checked="false" data-i="'+i+'">'+p[0]+'<small>'+p[1]+'</small></button>').join('');
+ qs.innerHTML=Q.map(q=>'<div class="qq" id="q-'+q.id+'"><span class="ql" id="ql-'+q.id+'">'+q.l+'</span><span class="qh">'+q.h+'</span><div class="opts" role="radiogroup" aria-labelledby="ql-'+q.id+'">'+q.o.map(o=>'<button type="button" role="radio" data-q="'+q.id+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div></div>').join('');
+ const same=(p,c)=>Q.filter(q=>!q.need||q.need===p.api).every(q=>p[q.id]===c[q.id]);
+ const label=(q,v)=>Q.find(x=>x.id===q).o.find(o=>o[0]===v)[1];
+ function render(){
+  Q.forEach(q=>{const box=$('q-'+q.id),off=q.need&&q.need!==S.api;box.setAttribute('aria-disabled',off?'true':'false');
+   box.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-checked',S[q.id]===b.dataset.v?'true':'false');b.disabled=!!off;});});
+  pre.querySelectorAll('button').forEach(b=>{const p=PRESETS[b.dataset.i][2];const eff=Object.assign({},S);
+   b.setAttribute('aria-checked',same(p,eff)?'true':'false');});
+  const r=build(S);
+  const sp=r.rows.sp.map(([n,refs])=>'<b>'+n+'</b>: '+refs.map(x=>C(x.pluginRef)+(x.weight?' ×'+x.weight:'')).join(' → ')+(refs.some(x=>/picker$/.test(x.pluginRef))?'':' → '+C('max-score-picker')+' (added)')).join('<br>');
+  const summary=Q.filter(q=>!q.need||q.need===S.api).map(q=>label(q.id,S[q.id])).join(' · ');
+  res.innerHTML='<div class="panel"><div class="rhead"><h3>Your combination</h3><small>'+esc(summary)+'</small></div>'+
+   '<div class="rows" style="margin-top:12px">'+
+   '<div class="row k1"><b>1 Request handler</b><div>'+r.rows.rh+'</div></div>'+
+   '<div class="row k2"><b>2 Flow control</b><div>'+r.rows.fc+'</div></div>'+
+   '<div class="row k3"><b>3 Profile handler</b><div>'+r.rows.ph+'</div></div>'+
+   '<div class="row k4"><b>4 Scheduling profile'+(r.rows.sp.length>1?'s':'')+'</b><div>'+sp+'</div></div></div></div>'+
+   '<div class="panel"><h4>Why</h4><ul>'+r.why.map(x=>'<li>'+x+'</li>').join('')+'</ul><h4 style="margin-top:12px">Watch out</h4><ul class="warn">'+r.watch.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>'+
+   '<div class="panel">'+code('EndpointPickerConfig',r.y)+(r.obj?code('InferenceObjective for batch requests',r.obj):'')+
+   '<p class="guide" style="margin-top:12px">Put the config under '+C('router.epp.pluginsCustomConfig')+' in your Helm values and point '+C('router.epp.pluginsConfigFile')+' at it, as the guides do.'+(r.helm.length?' Also set '+r.helm.map(C).join(' and ')+'.':'')+'</p>'+
+   '<p class="guide">Closest upstream setup: '+r.guides.map(g=>'<a href="'+g[1]+'">'+esc(g[0])+'</a>').join(', ')+'.</p></div>';
+ }
+ qs.addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(!b||b.disabled)return;S[b.dataset.q]=b.dataset.v;render();});
+ pre.addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;Object.assign(S,PRESETS[b.dataset.i][2]);render();});
+ render();
+})();
+
+}
+</script>
+</body>
+</html>

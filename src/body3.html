@@ -1,0 +1,95 @@
+
+<section class="band" id="flow" style="background:var(--card)"><div class="wrap">
+<h2>Flow control in plain words</h2>
+<p>Without flow control, every request goes straight to scheduling. With it, requests wait in queues inside the router while the pods are full, and the router releases them in an order you choose. It is <b>off by default</b>: add <code>featureGates: [flowControl]</code> to the config, or start the router with <code>--feature-gates=flowControl=true</code>.</p>
+<div class="tiers">
+<div><i>Step 1</i><b>Priority band</b><span>Strict: the highest band with work always goes first. Priority comes from the <code>InferenceObjective</code> named in the <code>x-llm-d-inference-objective</code> header. No header means priority 0.</span></div>
+<div><i>Step 2</i><b>Fairness policy</b><span>Inside a band, which flow goes next. A flow is one value of the <code>x-llm-d-inference-fairness-id</code> header, usually a tenant. Default is one shared queue (<code>global-strict-fairness-policy</code>).</span></div>
+<div><i>Step 3</i><b>Ordering policy</b><span>Inside a flow, which request goes next. Default is first come, first served (<code>fcfs-ordering-policy</code>).</span></div>
+<div><i>The gate</i><b>Saturation detector</b><span>Nothing leaves the queue while the detector says the pods are full. Default is <code>utilization-detector</code> (queue of 5, KV at 80%).</span></div>
+</div>
+<div class="two">
+<div class="panel">
+<h3>Policies you can swap in</h3>
+<table class="tbl stack"><thead><tr><th>Slot</th><th>Plugin</th><th>Pick it for</th></tr></thead><tbody>
+<tr><td data-l="Slot">Fairness</td><td data-l="Plugin"><code>round-robin-fairness-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Tenants take turns, one request each.</td></tr>
+<tr><td data-l="Slot">Fairness</td><td data-l="Plugin"><code>weighted-fair-share-fairness-policy</code> <span class="tag a">Alpha</span></td><td data-l="For">Tenants get shares by weight, charged by tokens used.</td></tr>
+<tr><td data-l="Slot">Fairness</td><td data-l="Plugin"><code>program-aware-fairness</code> <span class="tag b">Beta</span></td><td data-l="For">Agents: least service used first, or deepest conversation turn first (<code>turn-priority</code>).</td></tr>
+<tr><td data-l="Slot">Ordering</td><td data-l="Plugin"><code>edf-ordering-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Earliest deadline (arrival plus time to live) first.</td></tr>
+<tr><td data-l="Slot">Ordering</td><td data-l="Plugin"><code>slo-deadline-ordering-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Earliest TTFT target from <code>x-llm-d-slo-ttft-ms</code> first.</td></tr>
+<tr><td data-l="Slot">Gate</td><td data-l="Plugin"><code>concurrency-detector</code> <span class="tag b">Beta</span></td><td data-l="For">A fixed cap per pod (default 100 requests). Does not look at KV cache.</td></tr>
+<tr><td data-l="Slot">Gate</td><td data-l="Plugin"><code>max-saturation-detector</code> <span class="tag b">Beta</span></td><td data-l="For">Combine two detectors and use whichever is fuller.</td></tr>
+<tr><td data-l="Slot">Ceiling</td><td data-l="Plugin"><code>priority-holdback-policy</code> <span class="tag b">Beta</span></td><td data-l="For">Hold back low bands earlier so high bands keep headroom. Needs <code>minCeiling</code>.</td></tr>
+</tbody></table>
+</div>
+<div class="panel">
+<h3>On or off: what changes</h3>
+<table class="tbl stack"><thead><tr><th></th><th>Flow control off</th><th>Flow control on</th></tr></thead><tbody>
+<tr><td data-l="">Pods full</td><td data-l="Off">Priority 0 and above go through anyway. Priority below 0 gets a 429.</td><td data-l="On">Requests wait in their band and are released as pods free up.</td></tr>
+<tr><td data-l="">Order</td><td data-l="Off">Arrival order.</td><td data-l="On">Band, then fairness, then ordering policy.</td></tr>
+<tr><td data-l="">Waiting too long</td><td data-l="Off">No waiting.</td><td data-l="On">After <code>defaultRequestTTL</code> (60 s) the request gets a 429.</td></tr>
+<tr><td data-l="">Queue limits</td><td data-l="Off">None.</td><td data-l="On">Per band: 5,000 requests and 1G bytes by default. Overall: no limit.</td></tr>
+<tr><td data-l="">Low priority already running</td><td data-l="Off">Runs to the end.</td><td data-l="On">With <code>enableEviction: true</code>, priority below 0 can be stopped (429) to make room.</td></tr>
+</tbody></table>
+<h3 style="margin-top:18px">Error codes clients see</h3>
+<table class="tbl stack"><thead><tr><th>Code</th><th>Reason</th></tr></thead><tbody>
+<tr><td data-l="Code">429</td><td data-l="Reason">Pods full and request shed, waited past its time to live, or evicted. Retry later.</td></tr>
+<tr><td data-l="Code">503</td><td data-l="Reason">No pods, client went away, or the router is shutting down.</td></tr>
+<tr><td data-l="Code">500</td><td data-l="Reason">Internal error in the router.</td></tr>
+</tbody></table>
+</div>
+</div>
+<p class="seeal">The <a href="https://aneeshkp.github.io/llm-d-router-explainer/#flow">flow control animation on the llm-d Router page</a> shows bands and fairness moving. The <a href="https://aneeshkp.github.io/llm-d-batch-gateway-explainer/">Batch Gateway page</a> shows batch jobs riding in a low band.</p>
+</div></section>
+
+<section class="band" id="handler"><div class="wrap">
+<h2>The request handler</h2>
+<p>Most setups never write a <code>requestHandler</code> block. You touch it in two cases: the payload is not an API the router can read, or you want to shed load before scheduling.</p>
+<table class="tbl stack"><thead><tr><th>Part</th><th>Runs</th><th>What it does</th><th>Examples</th></tr></thead><tbody>
+<tr><td data-l="Part"><span class="dotk k1"></span>Parsers</td><td data-l="Runs">First</td><td data-l="Does">Turn the body into model, prompt and messages. If you set none, the router tries OpenAI, Anthropic, vLLM and a few others, and falls back to passthrough.</td><td data-l="Examples"><code>passthrough-parser</code> for opaque payloads. It must be last in the list.</td></tr>
+<tr><td data-l="Part"><span class="dotk k1"></span>Data producers</td><td data-l="Runs">After flow control, before scheduling</td><td data-l="Does">Compute facts once so filters and scorers can share them.</td><td data-l="Examples"><code>token-producer</code>, <code>approx-prefix-cache-producer</code>, <code>precise-prefix-cache-producer</code>, <code>inflight-load-producer</code>, <code>predicted-latency-producer</code></td></tr>
+<tr><td data-l="Part"><span class="dotk k1"></span>Screeners</td><td data-l="Runs">Between producers</td><td data-l="Does">Drop pods for this request. If all are dropped, the client gets a 503.</td><td data-l="Examples"><code>endpoint-pin-screener</code>, <code>disaggregatedset-rollout-screener</code> <span class="tag a">Alpha</span></td></tr>
+<tr><td data-l="Part"><span class="dotk k1"></span>Admitters</td><td data-l="Runs">Just before scheduling</td><td data-l="Does">Reject a request early. They only ever turn away priority below 0.</td><td data-l="Examples"><code>latency-slo-admitter</code>, <code>probabilistic-admitter</code> <span class="tag b">Beta</span>, <code>prefix-cache-aware-admitter</code> <span class="tag a">Alpha</span></td></tr>
+</tbody></table>
+<h3 style="margin-top:22px">Two producers worth choosing on purpose</h3>
+<div class="two">
+<div class="panel"><h3>Approximate prefix cache</h3><p>The router remembers which prompts it sent to which pod and guesses what is cached. Nothing to set up, and it is the default. It can be wrong after evictions or restarts.</p></div>
+<div class="panel"><h3>Precise prefix cache</h3><p>vLLM publishes KV cache events over ZMQ and the router keeps a real index. It needs exact tokens: a <code>token-producer</code> with a vLLM render backend and <code>modelName</code> (the default estimate backend is refused), <code>--kv-events-config</code> on vLLM, and the producer registered under <code>endpoint-notification-source</code>. See the <a href="https://aneeshkp.github.io/kv-caching-offloading-explainer/">KV cache page</a>.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="mistakes" style="background:var(--card)"><div class="wrap">
+<h2>Common mistakes</h2>
+<p>Each of these was checked against the v1.1.0 code. Most fail quietly: the config loads and routing is just worse.</p>
+<ol class="mist">
+<li><b>Forgetting the hidden filter</b>The utilization detector filters every profile, even with flow control off. A pod with 5 waiting requests or 80% KV cache is skipped.</li>
+<li><b>prefix-based-pd-decider with no nonCachedTokens</b>The default is 0, which turns prefill/decode splitting off.</li>
+<li><b>Affinity filter plus a weighted prefix scorer</b>The scorer cancels the filter's escape hatch for busy pods. Pair the filter with one load scorer.</li>
+<li><b>Precise cache without naming the producer</b>Every consumer needs <code>prefixMatchInfoProducerName: precise-prefix-cache-producer</code>, or an approximate producer is used instead.</li>
+<li><b>token-load-scorer on short prompts</b>Its scale is about 4 million tokens, so short requests barely move the score.</li>
+<li><b>Expecting flow control by default</b>Priority bands and fairness do nothing until <code>featureGates: [flowControl]</code> is set.</li>
+<li><b>Predicted latency without the predictor</b>Enable <code>router.latencyPredictor.enabled</code> in Helm, and set <code>streamingMode: true</code> when clients stream or you have a TPOT target.</li>
+<li><b>Alpha plugins without the flag</b>Session affinity, header profiles, weighted fair share and others need <code>--allow-experimental-plugins</code>.</li>
+<li><b>Copying peakPrefillThroughput</b>The 15,928 and 33,821 values were measured on the guides' GPUs and models. Measure yours with the calibration recipe in the llm-d guides.</li>
+<li><b>Several router replicas with in-flight counters</b>Load counted by the router is per replica unless state sync is set up. The P/D guide runs one replica for this reason.</li>
+</ol>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<div class="series" role="navigation" aria-label="llm-d, explained series">
+<p class="series-k">This page is part of a series: <b>llm-d, explained</b></p>
+<ol>
+<li><a href="https://aneeshkp.github.io/llm-d-router-explainer/"><span class="sn">1</span><span class="st2"><b>llm-d Router</b><small>How each request gets sent to the right model server</small></span></a></li>
+<li><a href="https://aneeshkp.github.io/kv-caching-offloading-explainer/"><span class="sn">2</span><span class="st2"><b>KV cache offloading</b><small>How KV cache lives beyond GPU memory, and how the router finds it</small></span></a></li>
+<li><a href="https://aneeshkp.github.io/llm-d-batch-gateway-explainer/"><span class="sn">3</span><span class="st2"><b>Batch Gateway</b><small>How huge batch jobs share GPUs with chat traffic</small></span></a></li>
+<li><a href="https://aneeshkp.github.io/llm-d-scheduling-explainer/" aria-current="page"><span class="sn">4</span><span class="st2"><b>Router setup</b><small>Pick the scheduling, profile and flow control combination for your workload</small><span class="here">You are here</span></span></a></li>
+</ol>
+</div>
+<div><b>Picking a router setup</b><br><span style="color:#9fc3d0">Researched against llm-d/llm-d-router v1.1.0 and the llm-d/llm-d guides, December 2026. Sample configs follow the guides; check numbers marked as hardware-specific.</span></div>
+<div><a href="https://github.com/llm-d/llm-d-router">llm-d-router</a> · <a href="https://github.com/llm-d/llm-d/tree/main/guides">llm-d guides</a> · <a href="https://github.com/aneeshkp/llm-d-scheduling-explainer">Page source</a></div>
+</div></footer>
+<script>
+{{JS}}
+</script>
+</body>
+</html>

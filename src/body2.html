@@ -1,0 +1,89 @@
+
+<section class="band" id="picker"><div class="wrap">
+<h2>Combination picker</h2>
+<p>Start from a preset or answer the questions. The right side shows what each of the four pieces should be, a config you can copy, why, and what to watch for. The plugin settings come from the llm-d guides; numbers that depend on your hardware are marked.</p>
+<div class="presets" id="presets" role="radiogroup" aria-label="Presets"></div>
+<div class="pk">
+<div class="qs" id="qs"></div>
+<div class="res" id="res" aria-live="polite"></div>
+</div>
+</div></section>
+
+<section class="band" id="profiles" style="background:var(--card)"><div class="wrap">
+<h2>Profiles and profile handlers</h2>
+<p>A <b>scheduling profile</b> is one named pipeline: filters, then scorers, then a picker. It ends with one pod. A <b>profile handler</b> decides which profiles run for a request and which result is the one the request is sent to.</p>
+<div class="two">
+<div class="panel">
+<h3><span class="dotk k3"></span>The three profile handlers</h3>
+<table class="tbl stack"><thead><tr><th>Handler</th><th>What it does</th><th>Use it when</th></tr></thead><tbody>
+<tr><td data-l="Handler"><code>single-profile-handler</code><br><span class="tag s">Stable</span></td><td data-l="Does">Runs the one profile.</td><td data-l="Use when">You have one profile. It is added for you.</td></tr>
+<tr><td data-l="Handler"><code>disagg-profile-handler</code><br><span class="tag b">Beta</span></td><td data-l="Does">Always runs <code>decode</code>, which is the pod the request goes to. Runs <code>prefill</code> or <code>encode</code> only if that stage's decider says yes, and tells the routing sidecar which prefill pod to use.</td><td data-l="Use when">Prefill and decode run on separate pods.</td></tr>
+<tr><td data-l="Handler"><code>header-profile-handler</code><br><span class="tag a">Alpha</span></td><td data-l="Does">Runs only the profile named in the <code>x-llm-d-epp-profile</code> header. An unknown name gets a 429.</td><td data-l="Use when">A coordinator in front of the router already knows which stage it wants.</td></tr>
+</tbody></table>
+</div>
+<div class="panel">
+<h3><span class="dotk k3"></span>Deciders for prefill/decode</h3>
+<table class="tbl stack"><thead><tr><th>Decider</th><th>Splits when</th></tr></thead><tbody>
+<tr><td data-l="Decider"><code>always-disagg-pd-decider</code></td><td data-l="Splits when">Every request. Simple and predictable.</td></tr>
+<tr><td data-l="Decider"><code>prefix-based-pd-decider</code></td><td data-l="Splits when">The part of the prompt not already cached on the chosen decode pod is at least <code>nonCachedTokens</code>. <b>Its default is 0, which means it never splits</b>, so always set it (the README example uses 512).</td></tr>
+<tr><td data-l="Decider"><code>always-disagg-multimodal-decider</code></td><td data-l="Splits when">The chat has an image, video or audio part. Used for the encode stage.</td></tr>
+</tbody></table>
+</div>
+</div>
+<h3 style="margin-top:26px">What the router adds without asking</h3>
+<table class="tbl stack"><thead><tr><th>Added for you</th><th>When</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td data-l="Added"><code>max-score-picker</code></td><td data-l="When">A profile has no picker.</td><td data-l="Matters">Always takes the top score. Ties rotate. With a strong prefix scorer this can pile load on one pod.</td></tr>
+<tr><td data-l="Added"><code>single-profile-handler</code></td><td data-l="When">Exactly one profile and no handler.</td><td data-l="Matters">More than one profile needs the disaggregated or header handler, or the config is rejected.</td></tr>
+<tr><td data-l="Added">Scorer weight <code>1</code></td><td data-l="When">A scorer has no <code>weight</code>.</td><td data-l="Matters">Weights are relative: 2/2/3 is the same as 4/4/6.</td></tr>
+<tr><td data-l="Added">Data producers</td><td data-l="When">A filter or scorer needs data no plugin makes.</td><td data-l="Matters">For example the approximate prefix producer and the token estimator (about 4 bytes per token, no real tokenizer).</td></tr>
+<tr><td data-l="Added"><code>utilization-detector</code> as a filter</td><td data-l="When">Always, in every profile, even with flow control off.</td><td data-l="Matters">Drops pods with 5 or more waiting requests, KV cache at 80% or more, or metrics older than 200 ms. If every pod would be dropped it keeps them all.</td></tr>
+<tr><td data-l="Added">Config with no file</td><td data-l="When">You give no config at all.</td><td data-l="Matters"><code>queue-scorer</code> 2, <code>kv-cache-utilization-scorer</code> 2, <code>prefix-cache-scorer</code> 3. The Helm chart's default is the same blend.</td></tr>
+</tbody></table>
+<p class="seeal">For how prefill/decode works end to end, see <a href="https://aneeshkp.github.io/llm-d-router-explainer/#pd">Prefill/decode on the llm-d Router page</a>.</p>
+</div></section>
+
+<section class="band" id="scheduler"><div class="wrap">
+<h2>Scheduler cheat sheet</h2>
+<p>Filters remove pods. Scorers rank them from 0 to 1, multiplied by their weight and added up. The picker chooses. Tap a group.</p>
+<div class="tabs" role="tablist" aria-label="Plugin groups">
+<button type="button" role="tab" aria-selected="true" data-t="tf">Filters</button>
+<button type="button" role="tab" aria-selected="false" data-t="ts">Scorers</button>
+<button type="button" role="tab" aria-selected="false" data-t="tp">Pickers</button>
+</div>
+<div id="tf" role="tabpanel">
+<table class="tbl stack"><thead><tr><th>Filter</th><th>Keeps</th><th>Watch out</th></tr></thead><tbody>
+<tr><td data-l="Filter"><code>prefix-cache-affinity-filter</code><br><span class="tag b">Beta</span></td><td data-l="Keeps">Pods holding at least <code>affinityThreshold</code> (0.80) of the prompt in cache, unless those pods are so busy that waiting would cost more than <code>maxTTFTPenaltyMs</code> (18 s); then it keeps all.</td><td data-l="Watch out">The busy check uses <code>peakPrefillThroughput</code> (15,928 tokens/s), measured on the guide's hardware. Measure yours. Do not add a weighted <code>prefix-cache-scorer</code> after it.</td></tr>
+<tr><td data-l="Filter"><code>slo-headroom-tier-filter</code><br><span class="tag b">Beta</span></td><td data-l="Keeps">Pods predicted to meet the request's TTFT and TPOT targets (99% of the time; 1% explores).</td><td data-l="Watch out">Needs the latency predictor and the <code>x-llm-d-slo-ttft-ms</code> / <code>x-llm-d-slo-tpot-ms</code> headers, or it does nothing.</td></tr>
+<tr><td data-l="Filter"><code>prefill-filter</code>, <code>decode-filter</code>, <code>encode-filter</code><br><span class="tag b">Beta</span></td><td data-l="Keeps">Pods by their <code>llm-d.ai/role</code> label.</td><td data-l="Watch out"><code>decode-filter</code> also keeps pods with no role label; the others do not.</td></tr>
+<tr><td data-l="Filter"><code>label-selector-filter</code><br><span class="tag s">Stable</span></td><td data-l="Keeps">Pods matching a Kubernetes label selector.</td><td data-l="Watch out">Handy for keeping a model on a set of pods; it supports <code>matchLabels</code> and <code>matchExpressions</code>.</td></tr>
+<tr><td data-l="Filter"><code>session-affinity-filter</code><br><span class="tag a">Alpha</span></td><td data-l="Keeps">Only the pod this session used before, if it is still a candidate.</td><td data-l="Watch out">Use the filter or the scorer, not both. Place it after filters that can return nothing.</td></tr>
+<tr><td data-l="Filter"><code>utilization-filter</code><br><span class="tag a">Alpha</span></td><td data-l="Keeps">Pods under the limits you set (active requests, running, waiting, KV use).</td><td data-l="Watch out">By default it can remove every pod, which ends in a 503.</td></tr>
+<tr><td data-l="Filter"><code>endpoint-health-filter</code><br><span class="tag a">Alpha</span></td><td data-l="Keeps">Pods that are not failing metric scrapes or returning 502/503.</td><td data-l="Watch out">Put it first in the profile.</td></tr>
+</tbody></table>
+</div>
+<div id="ts" role="tabpanel" hidden>
+<table class="tbl stack"><thead><tr><th>Scorer</th><th>Score is high when</th><th>Watch out</th></tr></thead><tbody>
+<tr><td data-l="Scorer"><code>prefix-cache-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">More of the prompt is already cached on the pod.</td><td data-l="Watch out">To use precise cache data, set <code>prefixMatchInfoProducerName</code>. Without it, an approximate producer is created and the precise one is ignored.</td></tr>
+<tr><td data-l="Scorer"><code>queue-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The pod's waiting queue is shortest, compared with the other pods.</td><td data-l="Watch out">Relative: if every queue is empty, every pod scores 1.</td></tr>
+<tr><td data-l="Scorer"><code>kv-cache-utilization-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">KV cache use is low. Score = 1 − usage.</td><td data-l="Watch out">Absolute, not relative.</td></tr>
+<tr><td data-l="Scorer"><code>token-load-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">Few tokens are in flight on the pod, counting this request's uncached tokens.</td><td data-l="Watch out">Scale is <code>queueThresholdTokens</code> (4,194,304). With short prompts every pod scores close to 1, so tune it down or use another load scorer.</td></tr>
+<tr><td data-l="Scorer"><code>active-request-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">Few requests are in flight on the pod, as counted by the router.</td><td data-l="Watch out">Each router replica counts only its own requests.</td></tr>
+<tr><td data-l="Scorer"><code>running-requests-size-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The model server reports few running requests.</td><td data-l="Watch out">Relative, like the queue scorer.</td></tr>
+<tr><td data-l="Scorer"><code>load-aware-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The waiting queue is empty.</td><td data-l="Watch out">Its top score is 0.5, so it pulls half as hard as its weight suggests.</td></tr>
+<tr><td data-l="Scorer"><code>latency-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">Predicted latency fits the target with the right headroom (TTFT weight 0.8, TPOT 0.2).</td><td data-l="Watch out">Needs the latency predictor. Pairs with <code>weighted-random-picker</code>.</td></tr>
+<tr><td data-l="Scorer"><code>lora-affinity-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The LoRA adapter is already loaded (1.0) or there is a free slot (0.8).</td><td data-l="Watch out">Only matters when requests name adapters.</td></tr>
+<tr><td data-l="Scorer"><code>no-hit-lru-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">A request with no cache hit goes to the pod used least recently.</td><td data-l="Watch out">Spreads new prefixes so caches grow evenly.</td></tr>
+<tr><td data-l="Scorer"><code>context-length-aware</code><br><span class="tag b">Beta</span></td><td data-l="High when">The prompt length fits the pod's <code>llm-d.ai/context-length-range</code> label.</td><td data-l="Watch out">The type name has no <code>-scorer</code> suffix.</td></tr>
+<tr><td data-l="Scorer"><code>session-affinity-scorer</code><br><span class="tag a">Alpha</span></td><td data-l="High when">The pod served this session before (1, others 0).</td><td data-l="Watch out">A soft preference that load can outweigh. Needs the Alpha flag.</td></tr>
+<tr><td data-l="Scorer"><code>mm-embeddings-cache-scorer</code><br><span class="tag b">Beta</span></td><td data-l="High when">The pod already encoded this request's images or other media.</td><td data-l="Watch out">For multimodal models.</td></tr>
+</tbody></table>
+</div>
+<div id="tp" role="tabpanel" hidden>
+<table class="tbl stack"><thead><tr><th>Picker</th><th>Picks</th><th>Good with</th></tr></thead><tbody>
+<tr><td data-l="Picker"><code>max-score-picker</code><br><span class="tag s">Stable</span></td><td data-l="Picks">The highest total score; ties rotate.</td><td data-l="Good with">Most setups. It is the default.</td></tr>
+<tr><td data-l="Picker"><code>weighted-random-picker</code><br><span class="tag s">Stable</span></td><td data-l="Picks">At random, with higher scores more likely (<code>temperature</code> 1.0). Pods scoring 0 are skipped unless you set <code>explorationBudget</code>.</td><td data-l="Good with">Smooth scores such as predicted latency, to avoid every request landing on one pod.</td></tr>
+<tr><td data-l="Picker"><code>random-picker</code><br><span class="tag s">Stable</span></td><td data-l="Picks">Any pod, ignoring scores.</td><td data-l="Good with">Baselines and tests.</td></tr>
+</tbody></table>
+</div>
+<p class="seeal">To see how weights trade off on live numbers, try the <a href="https://aneeshkp.github.io/llm-d-router-explainer/#ranker">plugin ranker on the llm-d Router page</a>.</p>
+</div></section>

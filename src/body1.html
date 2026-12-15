@@ -1,0 +1,65 @@
+<body>
+<nav><div class="wrap">
+<b>Router setup</b>
+<a href="#pieces">The four pieces</a>
+<a href="#order">Request order</a>
+<a href="#picker">Combination picker</a>
+<a href="#profiles">Profiles</a>
+<a href="#scheduler">Scheduler cheat sheet</a>
+<a href="#flow">Flow control</a>
+<a href="#handler">Request handler</a>
+<a href="#mistakes">Common mistakes</a>
+<button class="copy" id="theme" type="button" aria-label="Switch between dark and light">Light</button>
+</div></nav>
+
+<header class="band"><div class="wrap hero">
+<div>
+<h1>Picking a router setup</h1>
+<p class="lede">The llm-d Router's Endpoint Picker has four parts you configure: the <b>request handler</b>, <b>flow control</b>, the <b>profile handler</b> and the <b>scheduling profiles</b>. Each one answers a single question about a request. Once you know which question each answers, choosing a combination takes a minute.</p>
+<p class="lede" style="margin-top:6px">This page goes one level deeper than the <a href="https://aneeshkp.github.io/llm-d-router-explainer/">llm-d Router page</a>: what each part does, the order they run in, and a picker that turns your workload into a config.</p>
+<div class="btns"><a class="btn p" href="#picker">Pick a combination</a><a class="btn" href="#pieces">The four pieces</a><a class="btn" href="https://github.com/llm-d/llm-d-router">llm-d-router</a></div>
+</div>
+<svg id="flowsvg" viewBox="0 0 680 360" role="img" aria-label="A request goes through the request handler, flow control, the profile handler and one or more scheduling profiles, then to the chosen pod">
+<rect class="box" x="8" y="20" width="120" height="58" rx="10"/><text x="68" y="45" text-anchor="middle">Request</text><text class="sm" x="68" y="64" text-anchor="middle">chat, batch, agent</text>
+<path d="M128 49 H168"/><path d="M160 43 L168 49 L160 55"/>
+<rect x="168" y="12" width="236" height="74" rx="12" style="fill:var(--c1)"/><text class="dk" x="184" y="40" style="font-weight:600">1 Request handler</text><text class="dk" x="184" y="62" style="font-size:12.5px">What is it? Let it in?</text>
+<path d="M286 86 V116"/><path d="M280 108 L286 116 L292 108"/>
+<rect x="168" y="116" width="236" height="74" rx="12" style="fill:var(--c2)"/><text class="dk" x="184" y="144" style="font-weight:600">2 Flow control</text><text class="dk" x="184" y="166" style="font-size:12.5px">Wait or go? Who goes first?</text>
+<path d="M286 190 V220"/><path d="M280 212 L286 220 L292 212"/>
+<rect x="168" y="220" width="236" height="64" rx="12" style="fill:var(--c3)"/><text class="dk" x="184" y="246" style="font-weight:600">3 Profile handler</text><text class="dk" x="184" y="267" style="font-size:12.5px">Which profiles run?</text>
+<path d="M404 252 H440"/><path d="M432 246 L440 252 L432 258"/>
+<rect x="440" y="196" width="232" height="56" rx="12" style="fill:var(--c4)"/><text x="456" y="220" style="fill:#fff;font-weight:600">4 Profile: prefill</text><text x="456" y="239" style="fill:#ffe0ec;font-size:12px">filters, scorers, picker</text>
+<rect x="440" y="264" width="232" height="56" rx="12" style="fill:var(--c4)"/><text x="456" y="288" style="fill:#fff;font-weight:600">4 Profile: decode</text><text x="456" y="307" style="fill:#ffe0ec;font-size:12px">filters, scorers, picker</text>
+<rect class="box" x="460" y="20" width="200" height="58" rx="10"/><text x="560" y="45" text-anchor="middle">Chosen pod</text><text class="sm" x="560" y="64" text-anchor="middle">one per profile that ran</text>
+<path d="M556 196 V82"/><path d="M550 90 L556 82 L562 90"/>
+<text class="sm" x="168" y="320">A plain setup has one profile called default.</text>
+<text class="sm" x="168" y="338">Prefill/decode split runs two, as drawn here.</text>
+</svg>
+</div></header>
+
+<section class="band" id="pieces"><div class="wrap">
+<h2>The four pieces in one minute</h2>
+<p>Every piece lives in one file, the <code>EndpointPickerConfig</code>. Each answers one question. If you only remember the questions, you can place any plugin you meet.</p>
+<div class="pieces">
+<div class="piece k1"><h3><span class="n">1</span>Request handler</h3><p class="q">What is this request, and should it be let in at all?</p>
+<ul><li><b>Parsers</b> read the body: OpenAI, Anthropic, vLLM, or passthrough for anything else.</li><li><b>Data producers</b> work out shared facts: prompt tokens, prefix cache hits, in-flight load, predicted latency.</li><li><b>Screeners</b> drop pods for this one request.</li><li><b>Admitters</b> can turn away low-priority requests.</li></ul>
+<p class="def">Config: <code>requestHandler.parsers</code>, plus plugins in <code>plugins</code>. Producers are added for you when a plugin needs one.</p></div>
+<div class="piece k2"><h3><span class="n">2</span>Flow control</h3><p class="q">Should it wait in a queue, and whose request goes first?</p>
+<ul><li><b>Priority bands</b>: higher priority always goes first.</li><li><b>Fairness</b>: which tenant or flow goes next inside a band.</li><li><b>Ordering</b>: which of that flow's requests goes next.</li><li><b>Saturation detector</b>: holds the queue while the pods are full.</li></ul>
+<p class="def">Off by default. Turn on with <code>featureGates: [flowControl]</code>. Settings in <code>flowControl</code>.</p></div>
+<div class="piece k3"><h3><span class="n">3</span>Profile handler</h3><p class="q">Which scheduling profiles run for this request?</p>
+<ul><li><b>Single</b>: run the one profile.</li><li><b>Disaggregated</b>: always run decode, and run prefill (or encode) when a decider says so.</li><li><b>Header</b>: run the profile a header names.</li></ul>
+<p class="def">One handler per config. Added for you when you have one profile.</p></div>
+<div class="piece k4"><h3><span class="n">4</span>Scheduling profile</h3><p class="q">Which pod gets it?</p>
+<ul><li><b>Filters</b> remove pods that should not get it.</li><li><b>Scorers</b> give each pod 0 to 1; the weighted sum ranks them.</li><li><b>Picker</b> takes the top pod, or samples by score.</li></ul>
+<p class="def">Config: <code>schedulingProfiles</code>. Weight defaults to 1. A <code>max-score-picker</code> is added if you leave the picker out.</p></div>
+</div>
+<div class="callout"><p><b>The quick rule:</b> the scheduling profile is where you tune <i>where</i> a request goes. Flow control is where you tune <i>when</i> it goes and <i>who goes first</i>. The profile handler only matters when you split prefill and decode. The request handler mostly runs itself, unless your payload is not an API the router can read.</p></div>
+</div></section>
+
+<section class="band" id="order" style="background:var(--card)"><div class="wrap">
+<h2>The real order a request takes</h2>
+<p>Read from the router's code (<code>requestcontrol/director.go</code> in v1.1.0). Flow control runs <b>before</b> any pod is looked at, so a queued request has not been scheduled yet. Tap a step.</p>
+<ol class="order" id="ord" role="tablist" aria-label="Request steps"></ol>
+<div class="odet panel" id="orddet" role="tabpanel" aria-live="polite"></div>
+</div></section>
