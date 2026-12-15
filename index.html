@@ -299,14 +299,14 @@ nav a,nav b,nav button{flex:none}
 <body>
 <nav><div class="wrap">
 <b>Router setup</b>
-<a href="#pieces">The four pieces</a>
+<a href="#pieces">Four pieces</a>
 <a href="#order">Request order</a>
-<a href="#picker">Combination picker</a>
+<a href="#picker">Picker</a>
 <a href="#profiles">Profiles</a>
-<a href="#scheduler">Scheduler cheat sheet</a>
+<a href="#scheduler">Scheduler</a>
 <a href="#flow">Flow control</a>
 <a href="#handler">Request handler</a>
-<a href="#mistakes">Common mistakes</a>
+<a href="#mistakes">Mistakes</a>
 <button class="copy" id="theme" type="button" aria-label="Switch between dark and light">Light</button>
 </div></nav>
 
@@ -315,7 +315,7 @@ nav a,nav b,nav button{flex:none}
 <h1>Picking a router setup</h1>
 <p class="lede">The llm-d Router's Endpoint Picker has four parts you configure: the <b>request handler</b>, <b>flow control</b>, the <b>profile handler</b> and the <b>scheduling profiles</b>. Each one answers a single question about a request. Once you know which question each answers, choosing a combination takes a minute.</p>
 <p class="lede" style="margin-top:6px">This page goes one level deeper than the <a href="https://aneeshkp.github.io/llm-d-router-explainer/">llm-d Router page</a>: what each part does, the order they run in, and a picker that turns your workload into a config.</p>
-<div class="btns"><a class="btn p" href="#picker">Pick a combination</a><a class="btn" href="#pieces">The four pieces</a><a class="btn" href="https://github.com/llm-d/llm-d-router">llm-d-router</a></div>
+<div class="btns"><a class="btn p" href="#picker">Pick a combination</a><a class="btn" href="#pieces">Four pieces</a><a class="btn" href="https://github.com/llm-d/llm-d-router">llm-d-router</a></div>
 </div>
 <svg id="flowsvg" viewBox="0 0 680 360" role="img" aria-label="A request goes through the request handler, flow control, the profile handler and one or more scheduling profiles, then to the chosen pod">
 <rect class="box" x="8" y="20" width="120" height="58" rx="10"/><text x="68" y="45" text-anchor="middle">Request</text><text class="sm" x="68" y="64" text-anchor="middle">chat, batch, agent</text>
