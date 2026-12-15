@@ -292,6 +292,7 @@ footer .series .st2 small{color:#9fc3d0;font-size:14px;line-height:1.45}
 footer .series .here{display:inline-block;align-self:flex-start;margin-top:6px;padding:1px 9px;border-radius:999px;background:var(--pink);color:#fff;font:600 12px Inter,sans-serif}
 @media(max-width:1100px){footer .series ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){footer .series ol{grid-template-columns:minmax(0,1fr)}}
+nav a,nav b,nav button{flex:none}
 
 </style>
 </head>
@@ -585,10 +586,10 @@ const Q=[
 {id:'prompt',l:'Prompts',h:'Shared prefixes: system prompts, RAG context, agent history, long multi-turn chats.',o:[['short','Short, mostly unique'],['shared','Long, or sharing prefixes']],need:'parsed'},
 {id:'cache',l:'How should the router know what is cached?',h:'Precise needs vLLM KV events and an exact tokenizer.',o:[['approx','Estimate it (default)'],['precise','Precise, from vLLM events']],need:'parsed'},
 {id:'lat',l:'Latency goals',h:'Predicting latency needs the latency predictor sidecars.',o:[['none','Just balance load'],['predict','Route by predicted latency'],['slo','Meet per-request TTFT/TPOT targets']],need:'parsed'},
-{id:'pd',l:'Prefill/decode split',h:'Separate pods for the prompt pass and for generating tokens.',o:[['off','No'],['always','Every request'],['long','Only long uncached prompts']],need:'parsed'},
+{id:'pd',s:'P/D split',l:'Prefill/decode split',h:'Separate pods for the prompt pass and for generating tokens.',o:[['off','No'],['always','Every request'],['long','Only long uncached prompts']],need:'parsed'},
 {id:'traffic',l:'Traffic mix',h:'Who should go first when pods are full?',o:[['one','One class of traffic'],['priority','Chat before batch'],['tenants','Fair share between tenants'],['both','Both']]},
-{id:'lora',l:'LoRA adapters',h:'Requests name adapters that pods load on demand.',o:[['no','No'],['yes','Yes']],need:'parsed'},
-{id:'sess',l:'Keep a session on one pod',h:'Only offered for opaque payloads; uses an Alpha plugin.',o:[['no','No'],['yes','Yes']],need:'opaque'}];
+{id:'lora',s:'LoRA',l:'LoRA adapters',h:'Requests name adapters that pods load on demand.',o:[['no','No'],['yes','Yes']],need:'parsed'},
+{id:'sess',s:'Sessions',l:'Keep a session on one pod',h:'Only offered for opaque payloads; uses an Alpha plugin.',o:[['no','No'],['yes','Yes']],need:'opaque'}];
 const PRESETS=[
 ['Chat app','Short prompts, one class',{api:'parsed',prompt:'short',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],
 ['RAG or agents','Long shared prefixes',{api:'parsed',prompt:'shared',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],
@@ -749,7 +750,7 @@ function build(s){
    b.setAttribute('aria-checked',same(p,eff)?'true':'false');});
   const r=build(S);
   const sp=r.rows.sp.map(([n,refs])=>'<b>'+n+'</b>: '+refs.map(x=>C(x.pluginRef)+(x.weight?' ×'+x.weight:'')).join(' → ')+(refs.some(x=>/picker$/.test(x.pluginRef))?'':' → '+C('max-score-picker')+' (added)')).join('<br>');
-  const summary=Q.filter(q=>!q.need||q.need===S.api).map(q=>label(q.id,S[q.id])).join(' · ');
+  const summary=Q.filter(q=>!q.need||q.need===S.api).map(q=>(q.s?q.s+': ':'')+label(q.id,S[q.id])).join(' · ');
   res.innerHTML='<div class="panel"><div class="rhead"><h3>Your combination</h3><small>'+esc(summary)+'</small></div>'+
    '<div class="rows" style="margin-top:12px">'+
    '<div class="row k1"><b>1 Request handler</b><div>'+r.rows.rh+'</div></div>'+

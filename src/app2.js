@@ -13,10 +13,10 @@ const Q=[
 {id:'prompt',l:'Prompts',h:'Shared prefixes: system prompts, RAG context, agent history, long multi-turn chats.',o:[['short','Short, mostly unique'],['shared','Long, or sharing prefixes']],need:'parsed'},
 {id:'cache',l:'How should the router know what is cached?',h:'Precise needs vLLM KV events and an exact tokenizer.',o:[['approx','Estimate it (default)'],['precise','Precise, from vLLM events']],need:'parsed'},
 {id:'lat',l:'Latency goals',h:'Predicting latency needs the latency predictor sidecars.',o:[['none','Just balance load'],['predict','Route by predicted latency'],['slo','Meet per-request TTFT/TPOT targets']],need:'parsed'},
-{id:'pd',l:'Prefill/decode split',h:'Separate pods for the prompt pass and for generating tokens.',o:[['off','No'],['always','Every request'],['long','Only long uncached prompts']],need:'parsed'},
+{id:'pd',s:'P/D split',l:'Prefill/decode split',h:'Separate pods for the prompt pass and for generating tokens.',o:[['off','No'],['always','Every request'],['long','Only long uncached prompts']],need:'parsed'},
 {id:'traffic',l:'Traffic mix',h:'Who should go first when pods are full?',o:[['one','One class of traffic'],['priority','Chat before batch'],['tenants','Fair share between tenants'],['both','Both']]},
-{id:'lora',l:'LoRA adapters',h:'Requests name adapters that pods load on demand.',o:[['no','No'],['yes','Yes']],need:'parsed'},
-{id:'sess',l:'Keep a session on one pod',h:'Only offered for opaque payloads; uses an Alpha plugin.',o:[['no','No'],['yes','Yes']],need:'opaque'}];
+{id:'lora',s:'LoRA',l:'LoRA adapters',h:'Requests name adapters that pods load on demand.',o:[['no','No'],['yes','Yes']],need:'parsed'},
+{id:'sess',s:'Sessions',l:'Keep a session on one pod',h:'Only offered for opaque payloads; uses an Alpha plugin.',o:[['no','No'],['yes','Yes']],need:'opaque'}];
 const PRESETS=[
 ['Chat app','Short prompts, one class',{api:'parsed',prompt:'short',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],
 ['RAG or agents','Long shared prefixes',{api:'parsed',prompt:'shared',cache:'approx',lat:'none',pd:'off',traffic:'one',lora:'no',sess:'no'}],

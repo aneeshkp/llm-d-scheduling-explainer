@@ -12,7 +12,7 @@
    b.setAttribute('aria-checked',same(p,eff)?'true':'false');});
   const r=build(S);
   const sp=r.rows.sp.map(([n,refs])=>'<b>'+n+'</b>: '+refs.map(x=>C(x.pluginRef)+(x.weight?' ×'+x.weight:'')).join(' → ')+(refs.some(x=>/picker$/.test(x.pluginRef))?'':' → '+C('max-score-picker')+' (added)')).join('<br>');
-  const summary=Q.filter(q=>!q.need||q.need===S.api).map(q=>label(q.id,S[q.id])).join(' · ');
+  const summary=Q.filter(q=>!q.need||q.need===S.api).map(q=>(q.s?q.s+': ':'')+label(q.id,S[q.id])).join(' · ');
   res.innerHTML='<div class="panel"><div class="rhead"><h3>Your combination</h3><small>'+esc(summary)+'</small></div>'+
    '<div class="rows" style="margin-top:12px">'+
    '<div class="row k1"><b>1 Request handler</b><div>'+r.rows.rh+'</div></div>'+
