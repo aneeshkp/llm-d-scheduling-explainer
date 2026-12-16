@@ -10,6 +10,7 @@ Part 4 of the **llm-d, explained** series:
 2. [KV cache offloading](https://aneeshkp.github.io/kv-caching-offloading-explainer/)
 3. [Batch Gateway](https://aneeshkp.github.io/llm-d-batch-gateway-explainer/)
 4. Router setup (this page)
+5. [Postgres, Redis and S3](https://aneeshkp.github.io/Transport-LLM-explainer-/)
 
 Researched against [llm-d/llm-d-router](https://github.com/llm-d/llm-d-router) v1.1.0 and the [llm-d guides](https://github.com/llm-d/llm-d/tree/main/guides), December 2026. Every config the picker can produce was checked with the v1.1.0 router's `--validate-config`.
 
